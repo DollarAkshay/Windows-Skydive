@@ -1,0 +1,290 @@
+use anyhow::{Context, Result, bail, ensure};
+use axum::{
+    Json, Router,
+    extract::{Request, State},
+    http::{StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    net::Ipv4Addr,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
+use subtle::ConstantTimeEq;
+use tokio::{
+    io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader},
+    net::TcpListener,
+    process::Command,
+    sync::{mpsc, oneshot},
+    time::{sleep, timeout},
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+
+pub const PORT: u16 = 8766;
+const HIDDEN: u32 = 0x08000000;
+pub fn config_dir() -> Result<PathBuf> {
+    Ok(
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA missing")?)
+            .join("GUI-Owl-MCP"),
+    )
+}
+fn credentials(dir: &Path, host: &str) -> Result<String> {
+    fs::create_dir_all(dir)?;
+    let path = dir.join("hermes-token.txt");
+    if !path.exists() {
+        let mut file = fs::File::create_new(&path)?;
+        for b in rand::random::<[u8; 32]>() {
+            write!(file, "{b:02x}")?;
+        }
+    }
+    let token = fs::read_to_string(path)?;
+    let token = token.trim();
+    ensure!(
+        token.len() >= 32
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        "Invalid token file"
+    );
+    fs::write(
+        dir.join("windows_gui.yaml"),
+        format!(
+            "  windows_gui:\n    url: \"http://{host}/mcp\"\n    timeout: 120\n    headers:\n      Authorization: \"Bearer {token}\"\n"
+        ),
+    )?;
+    Ok(format!("Bearer {token}"))
+}
+
+type Call = (Value, oneshot::Sender<Value>);
+#[derive(Clone)]
+struct Bridge {
+    host: String,
+    auth: String,
+    tx: mpsc::Sender<Call>,
+}
+async fn authorize(State(s): State<Bridge>, req: Request, next: Next) -> Response {
+    let h = req.headers();
+    if h.contains_key(header::ORIGIN)
+        || h.get(header::HOST).map(|v| v.as_bytes()) != Some(s.host.as_bytes())
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !bool::from(
+        h.get(header::AUTHORIZATION)
+            .map_or(&[][..], |v| v.as_bytes())
+            .ct_eq(s.auth.as_bytes()),
+    ) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    next.run(req).await
+}
+fn router(s: Bridge) -> Router {
+    Router::new()
+        .route("/mcp", post(handle))
+        .layer(middleware::from_fn_with_state(s.clone(), authorize))
+        .with_state(s)
+}
+async fn handle(State(s): State<Bridge>, Json(q): Json<Value>) -> Response {
+    let id = &q["id"];
+    let method = q["method"].as_str().unwrap_or_default();
+    if q["jsonrpc"] != "2.0" || method.is_empty() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    if q.get("id").is_none() && method.starts_with("notifications/") {
+        return StatusCode::ACCEPTED.into_response();
+    }
+    if !(id.is_string() || id.is_number()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let reply = |r: Value| Json(json!({"jsonrpc":"2.0","id":id,"result":r})).into_response();
+    let error = |code: i32, message: &str| {
+        Json(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}))
+            .into_response()
+    };
+    match method {
+        "initialize" => {
+            let version = match q["params"]["protocolVersion"].as_str() {
+                Some("2025-03-26") => "2025-03-26",
+                _ => "2025-06-18",
+            };
+            return reply(
+                json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"windows-skydive","version":env!("CARGO_PKG_VERSION")}}),
+            );
+        }
+        "ping" => return reply(json!({})),
+        "tools/list" => {}
+        "tools/call" if matches!(q["params"]["name"].as_str(), Some("AX" | "GUI")) => {}
+        "tools/call" => return error(-32602, "Only AX and GUI are available"),
+        _ => return error(-32601, "Unsupported method"),
+    }
+    let (tx, rx) = oneshot::channel();
+    if s.tx.try_send((q.clone(), tx)).is_err() {
+        return error(-32000, "Desktop busy or stopped");
+    }
+    match rx.await {
+        Ok(r) => Json(r).into_response(),
+        Err(_) => error(
+            -32001,
+            "Connection closed. Verify desktop state before retrying.",
+        ),
+    }
+}
+
+async fn send(w: &mut (impl AsyncWrite + Unpin), q: &Value) -> Result<()> {
+    let mut line = serde_json::to_vec(q)?;
+    line.push(b'\n');
+    w.write_all(&line).await?;
+    w.flush().await?;
+    Ok(())
+}
+async fn exchange(
+    r: &mut (impl AsyncBufRead + Unpin),
+    w: &mut (impl AsyncWrite + Unpin),
+    q: &Value,
+) -> Result<Value> {
+    send(w, q).await?;
+    loop {
+        let mut line = String::new();
+        ensure!(r.read_line(&mut line).await? > 0, "HCU disconnected");
+        let mut response: Value = serde_json::from_str(&line)?;
+        if response.get("id").is_none() && response["method"].is_string() {
+            continue;
+        }
+        ensure!(
+            response["id"] == q["id"]
+                && response["jsonrpc"] == "2.0"
+                && (response.get("result").is_some() || response.get("error").is_some()),
+            "Unexpected HCU reply"
+        );
+        if q["method"] == "tools/list" && response.get("result").is_some() {
+            let tools = response["result"]["tools"]
+                .as_array_mut()
+                .context("Missing tools")?;
+            tools.retain(|v| matches!(v["name"].as_str(), Some("AX" | "GUI")));
+            ensure!(
+                ["AX", "GUI"]
+                    .iter()
+                    .all(|n| tools.iter().any(|v| v["name"] == *n)),
+                "HCU must expose AX and GUI"
+            );
+        }
+        return Ok(response);
+    }
+}
+async fn handshake(
+    r: &mut (impl AsyncBufRead + Unpin),
+    w: &mut (impl AsyncWrite + Unpin),
+) -> Result<()> {
+    let init=exchange(r,w,&json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"windows-skydive","version":env!("CARGO_PKG_VERSION")}}})).await?;
+    ensure!(
+        init["result"]["protocolVersion"].is_string(),
+        "HCU initialization failed"
+    );
+    send(
+        w,
+        &json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    )
+    .await?;
+    let tools = exchange(
+        r,
+        w,
+        &json!({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}),
+    )
+    .await?;
+    ensure!(tools.get("result").is_some(), "HCU tool discovery failed");
+    Ok(())
+}
+pub async fn run(ready: impl FnOnce(String)) -> Result<()> {
+    let dir = std::env::current_exe()?.parent().unwrap().join("bin");
+    run_with_runtime(dir, ready).await
+}
+
+pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Result<()> {
+    for file in [
+        "computer-use.exe",
+        "computer-use-windows-provider.exe",
+        "computer-use-input-ack.dll",
+    ] {
+        ensure!(
+            dir.join(file).is_file(),
+            "Missing {} in {}",
+            file,
+            dir.display()
+        );
+    }
+    let output = Command::new("tailscale.exe")
+        .args(["ip", "-4"])
+        .creation_flags(HIDDEN)
+        .output()
+        .await
+        .context("Cannot run Tailscale")?;
+    let ip: Ipv4Addr = std::str::from_utf8(&output.stdout)?
+        .trim()
+        .parse()
+        .context("Connect Tailscale first")?;
+    ensure!(
+        output.status.success() && matches!(ip.octets(), [100, 64..=127, _, _]),
+        "Expected a Tailscale IPv4 address"
+    );
+    let host = format!("{ip}:{PORT}");
+    let listener = TcpListener::bind((ip, PORT))
+        .await
+        .context("Port 8766 unavailable. Check for an existing server")?;
+    let mut child = Command::new(dir.join("computer-use.exe"))
+        .arg("mcp")
+        .current_dir(&dir)
+        .creation_flags(HIDDEN)
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut r = BufReader::new(child.stdout.take().unwrap());
+    let mut w = child.stdin.take().unwrap();
+    timeout(Duration::from_secs(20), handshake(&mut r, &mut w))
+        .await
+        .context("HCU startup timed out")??;
+    let auth = credentials(&config_dir()?, &host)?;
+    let (tx, mut rx) = mpsc::channel::<Call>(1);
+    let app = router(Bridge {
+        host: host.clone(),
+        auth,
+        tx,
+    });
+    ready(format!("http://{host}/mcp"));
+    let desktop = async {
+        while let Some((q, reply)) = rx.recv().await {
+            if reply.is_closed() {
+                continue;
+            }
+            let r = timeout(Duration::from_secs(105), exchange(&mut r, &mut w, &q))
+                .await
+                .context("HCU timeout. Check desktop before retrying")??;
+            let _ = reply.send(r);
+        }
+        Ok(())
+    };
+    let escape = async {
+        loop {
+            sleep(Duration::from_millis(30)).await;
+            // Read only the current down state. No keystrokes are recorded.
+            if unsafe { GetAsyncKeyState(VK_ESCAPE as i32) } < 0 {
+                break;
+            }
+        }
+    };
+    tokio::select! {
+    res=axum::serve(listener,app)=>res.map_err(Into::into),
+    res=desktop=>res,
+    _=escape=>bail!("Stopped by Escape"),
+    _=child.wait()=>bail!("HCU exited"),
+    }
+}
+#[cfg(test)]
+mod tests;

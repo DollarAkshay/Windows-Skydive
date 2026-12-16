@@ -1,0 +1,25 @@
+{
+  "productName": "Windows Skydive",
+  "version": "0.1.0",
+  "identifier": "dev.dollarakshay.windows-skydive",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self'; script-src 'self'"
+    },
+    "windows": [
+      {
+        "title": "Windows Skydive",
+        "width": 484,
+        "height": 570,
+        "resizable": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": false
+  }
+}

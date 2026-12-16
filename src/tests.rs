@@ -1,0 +1,143 @@
+use super::*;
+use axum::body::{Body, to_bytes};
+use tokio::io::duplex;
+use tower::ServiceExt;
+
+fn request(payload: Value) -> Request {
+    Request::builder()
+        .method("POST")
+        .uri("/mcp")
+        .header("Host", "100.64.0.1:8766")
+        .header("Authorization", "Bearer test")
+        .header("Content-Type", "application/json")
+        .body(Body::from(payload.to_string()))
+        .unwrap()
+}
+fn test_app() -> (Router, mpsc::Receiver<Call>) {
+    let (tx, rx) = mpsc::channel(1);
+    (
+        router(Bridge {
+            host: "100.64.0.1:8766".into(),
+            auth: "Bearer test".into(),
+            tx,
+        }),
+        rx,
+    )
+}
+async fn body(resp: Response) -> Value {
+    assert_eq!(resp.status(), StatusCode::OK);
+    serde_json::from_slice(&to_bytes(resp.into_body(), 10000).await.unwrap()).unwrap()
+}
+#[tokio::test]
+async fn rejects_invalid_credentials_hosts_and_origins_before_dispatch() {
+    let (app, mut rx) = test_app();
+    for (name, val, expected) in [
+        ("authorization", "Bearer wrong", 401),
+        ("host", "localhost", 403),
+        ("origin", "https://example.org", 403),
+    ] {
+        let mut req = request(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+        req.headers_mut().insert(name, val.parse().unwrap());
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expected);
+    }
+    assert!(rx.try_recv().is_err());
+}
+#[tokio::test]
+async fn mcp_handshake_and_restricted_tools() {
+    let (app, mut rx) = test_app();
+    let init = json!({"jsonrpc":"2.0","id":"i","method":"initialize","params":{"protocolVersion":"2025-06-18"}});
+    let r = body(app.clone().oneshot(request(init)).await.unwrap()).await;
+    assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
+    let event = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+    assert_eq!(
+        app.clone().oneshot(request(event)).await.unwrap().status(),
+        202
+    );
+    let q = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"powershell"}});
+    assert_eq!(
+        body(app.oneshot(request(q)).await.unwrap()).await["error"]["code"],
+        -32602
+    );
+    assert!(rx.try_recv().is_err());
+}
+#[tokio::test]
+async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
+    let (app, mut requests) = test_app();
+    let (bridge, peer) = duplex(4096);
+    let (input, mut output) = tokio::io::split(bridge);
+    let mut input = BufReader::new(input);
+    let mock = tokio::spawn(async move {
+        let (r, mut w) = tokio::io::split(peer);
+        let mut lines = BufReader::new(r).lines();
+        for method in [
+            "initialize",
+            "notifications/initialized",
+            "tools/list",
+            "tools/list",
+            "tools/call",
+            "tools/call",
+        ] {
+            let msg: Value =
+                serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+            assert_eq!(msg["method"], method);
+            let result = match method {
+                "initialize" => json!({"protocolVersion":"2025-06-18"}),
+                "notifications/initialized" => continue,
+                "tools/list" => json!({"tools":[{"name":"GUI"},{"name":"AX"},{"name":"shell"}]}),
+                _ if msg["params"]["name"] == "AX" => {
+                    assert_eq!(msg["params"]["arguments"]["root"], "r22");
+                    json!({"content":[{"type":"text","text":"r22 Search"}]})
+                }
+                _ => {
+                    json!({"content":[{"type":"image","mimeType":"image/png","data":"iVBORw0KGgo="}]})
+                }
+            };
+            send(
+                &mut w,
+                &json!({"jsonrpc":"2.0","id":msg["id"],"result":result}),
+            )
+            .await
+            .unwrap();
+        }
+    });
+    handshake(&mut input, &mut output).await.unwrap();
+    for (index, (method, params)) in [
+        ("tools/list", json!({})),
+        (
+            "tools/call",
+            json!({"name":"AX","arguments":{"mode":"observe","root":"r22"}}),
+        ),
+        (
+            "tools/call",
+            json!({"name":"GUI","arguments":{"actions":[{"type":"screenshot"}]}}),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let q = json!({"jsonrpc":"2.0","id":index,"method":method,"params":params});
+        let task = tokio::spawn(app.clone().oneshot(request(q)));
+        let (msg, reply) = requests.recv().await.unwrap();
+        reply
+            .send(exchange(&mut input, &mut output, &msg).await.unwrap())
+            .unwrap();
+        let response = body(task.await.unwrap().unwrap()).await;
+        assert_eq!(response["id"], index);
+        let result = &response["result"];
+        match index {
+            0 => assert_eq!(result["tools"], json!([{"name":"GUI"},{"name":"AX"}])),
+            1 => assert_eq!(result["content"][0]["text"], "r22 Search"),
+            _ => assert_eq!(result["content"][0]["data"], "iVBORw0KGgo="),
+        }
+    }
+    mock.await.unwrap();
+}
+#[tokio::test]
+async fn rejects_mismatched_response_ids() {
+    let mut reader = BufReader::new(&b"{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{}}\n"[..]);
+    assert!(
+        exchange(&mut reader, &mut tokio::io::sink(), &json!({"id":9}))
+            .await
+            .is_err()
+    );
+}

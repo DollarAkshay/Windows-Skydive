@@ -1,0 +1,24 @@
+[workspace]
+members = ["desktop"]
+default-members = ["."]
+resolver = "2"
+
+[package]
+name = "windows-skydive"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+rand = "0.9"
+serde_json = "1"
+subtle = "2"
+tokio = { version = "1", features = ["full"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[profile.dev]
+debug = 0

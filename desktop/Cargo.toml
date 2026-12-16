@@ -1,0 +1,20 @@
+[package]
+name = "windows-skydive-gui"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+
+[features]
+portable = ["dep:flate2", "dep:sha2"]
+
+[dependencies]
+flate2 = { version = "1", optional = true }
+sha2 = { version = "0.11", optional = true }
+windows-skydive = { path = ".." }
+tauri = { version = "2", features = ["tray-icon", "custom-protocol"] }
+tokio = { version = "1", features = ["full"] }
+
+[build-dependencies]
+flate2 = { version = "1", optional = true }
+sha2 = { version = "0.11", optional = true }
+tauri-build = "2"
