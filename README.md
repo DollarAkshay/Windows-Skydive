@@ -1,33 +1,154 @@
-# Windows Skydive
+<p align="center">
+  <img src="@docs/images/orb.svg" width="88" alt="">
+</p>
+<h1 align="center">Windows Skydive</h1>
+<p align="center"><strong>Give your AI agent a Windows desktop you can watch and stop.</strong></p>
+<p align="center">
+  <img src="@docs/images/badges.svg" width="474" alt="Windows x64 · MCP over HTTP · Tailscale · Rust and Tauri">
+</p>
+<p align="center">
+  <a href="#desktop-indicators">See it in action</a> ·
+  <a href="#activity-logs">Activity logs</a> ·
+  <a href="#prepare-the-target-pc">Setup</a> ·
+  <a href="SKILL.md">Agent skill</a> ·
+  <a href="#build-on-windows-x64">Build</a>
+</p>
 
-A Rust bridge for Hermes and a Windows tray app built with Tauri. The bridge exposes Microsoft's [Hybrid Computer Use](https://github.com/microsoft/Hybrid-Computer-Use) over authenticated Streamable HTTP. AX uses HCU. Four native tools handle system information, screenshots and input. No Python, local model, PowerShell tool or Node runtime is needed.
+Run Skydive on the PC you want to control. Connect an agent like Hermes over Tailscale, then ask it to open a folder, fill out a form or draw in Paint. You can follow along on the desktop and press **Esc** to stop the server.
 
-> **Disclaimer**
-> Windows Skydive is an independent project. It is not affiliated with OpenAI Skydive or endorsed by OpenAI.
+## Desktop indicators
 
-[Agent guide](AGENTS.md) · [Architecture](@docs/architecture.md) · [Development and verification](@docs/development.md)
+<p align="center">
+  <img src="@docs/images/activity.gif" width="69%" alt="A purple pointer clicks the Projects folder. A ripple expands from its tip, the monitor border glows and a Left click toast appears.">
+  <img src="@docs/images/toasts.png" width="27.8%" alt="Five example notifications with distinct icons for a mouse click, Ctrl + L, typing, a screenshot and finding an accessible control.">
+</p>
 
-## Run the portable app
+*The illustration exaggerates the glow for visibility. The gallery shows five examples. Up to four notifications appear at once.*
 
-Copy only `Windows-Skydive.exe` to a Windows x64 PC with WebView2 and Tailscale. Sign into Tailscale and restrict port 8766 to your trusted client. Stop the previous server before starting its replacement. Double-click the EXE, then click **Start server** and follow step 5 in [Prepare the target PC](#prepare-the-target-pc). Closing the window leaves the tray running. Use Quit before replacing the EXE.
+- **Purple pointer.** The standard arrow turns purple while the server is running, even when idle. Text, link and resize cursors keep their usual shapes.
+- **Monitor glow.** A rotating gradient outlines the display the agent is using. It fades after five seconds of inactivity. A status check or system information request leaves the border off.
+- **Click ripple.** A ring expands from the pointer tip when Skydive sends a click. Rejected clicks leave no ripple.
+- **Action notifications.** Mouse, shortcut, typing, screenshot and accessibility actions have distinct icons. Typing shows “Typing…” without displaying the text. The newest card sits closest to the selected corner.
 
-The portable app extracts the Microsoft HCU runtime under `%LOCALAPPDATA%\Windows-Skydive\runtime\<bundle hash>` on first launch. Allow about 170 MB for each distinct runtime. Later launches verify the cached files and repair missing or changed files. The app keeps the existing Hermes configuration location. No separate bin folder is needed.
+In **Settings → Activity UI Settings**, scale the cards, glow and ripples together from 100% to 200%. Choose a corner and a duration of 1–3 seconds, then preview a single toast or a burst. Defaults are 125%, bottom left and two seconds.
 
-## Build on Windows x64
+## What can an agent do?
 
-Install stable Rust with the MSVC toolchain, MSVC C++ build tools, the Windows SDK and WebView2. From this directory run
+| Ask your agent | How Skydive helps |
+| --- | --- |
+| “Find the Save button in this window.” | Windows accessibility lets the agent find a named control and act on it without estimating coordinates. |
+| “Draw a blue rectangle in Paint.” | The agent can inspect a screenshot, select a tool and drag across the canvas. |
+| “Check the chart on my second monitor.” | The agent can capture a single display at native resolution or request a smaller image. |
+| “Open the browser on my other PC.” | Give each PC a named MCP connection. The agent uses the desktop and apps on the selected machine. |
 
-```powershell
-cargo test --locked --workspace
-cargo build --locked --workspace --release
-```
+The agent runs on your client. The Windows PC needs **no local model or GPU inference runtime**. The portable app lives in the system tray and bundles its accessibility runtime.
 
-These commands build the standard executables. To package the three HCU binaries into a single portable executable, follow [Build the portable EXE](@docs/development.md#build-the-portable-exe). The tests run an in-memory desktop simulation. For a quicker development build omit --release and use target\debug instead. The web UI is static HTML, CSS and JavaScript embedded at compile time.
+<details>
+<summary><strong>See the desktop app</strong> · Server status, uptime and recent activity</summary>
+
+<p align="center"><img src="@docs/images/overview.png" width="720" alt="Skydive Home showing the server status, stop button, session uptime and five recent actions with sample data."></p>
+
+Closing the window leaves the server running. Use **Stop server** or **Esc** to stop control, or **Quit** in the tray to exit the app.
+
+</details>
+
+## Activity logs
+
+Search by action, filter by date or category, and hover over a row to see how long it took. The log records the result of each request. A successful click means Windows received the input. Check the app itself to confirm what changed.
+
+<p align="center"><img src="@docs/images/logs.png" width="720" alt="Today's sample activity with search, category filters and five timestamped calls showing their results."></p>
+
+Home shows the last five requests. Logs shows 100 per page. An automatic screenshot shares the input's row. A separate screenshot request gets its own row. A failed batch may have completed some actions.
+
+
+<details>
+<summary>Local storage and privacy</summary>
+
+The desktop app stores `settings.json` and daily `logs\YYYY-MM-DD.jsonl` files under `%LOCALAPPDATA%\Windows-Skydive`. Logs are plaintext. They may include app names, control labels, window names, references, coordinates and shortcuts. They omit typed text fields, images, clipboard contents and raw tool payloads. The CLI does not write activity logs.
+
+Retention defaults to 30 days. Older files are removed on launch, when retention changes and on the first write of a new local day. **Clear logs** permanently removes dated files after confirmation. New activity is logged immediately.
+
+</details>
 
 ## Prepare the target PC
 
-1. Sign into Tailscale. Restrict TCP port 8766 to your trusted Hermes host in your tailnet policy. Anyone with connectivity and the bearer token can control the signed-in desktop and read its contents.
-2. Place windows-skydive-gui.exe and windows-skydive.exe from target\release in a permanent, trusted directory. Only one runs at a time. Place the matching Microsoft Windows HCU build in a bin folder **beside the executables**. Keep all three files together.
+You'll need **Windows x64**, **WebView2**, and **Tailscale**. Have a portable build ready or [build one from source](#build-on-windows-x64).
+
+> [!WARNING]
+> Anyone who can reach the endpoint and has the bearer token can read and control the signed-in desktop. Restrict TCP port `8766` to your trusted client in your Tailscale policy. Screenshots and accessibility data may reach the client's model provider.
+
+1. **Start Skydive.** Sign in to Tailscale. Stop any previous computer-use server or scheduled task. Open the portable EXE, click **Start server**, and keep the desktop unlocked.
+2. **Connect your MCP client.** In **Settings**, copy the connection endpoint and Bearer token. For Hermes, you can use the generated configuration instead. Open the following file locally in Notepad after startup. Paste its entry under `mcp_servers` in your Hermes configuration. Give each PC a unique entry name. Keep the file private.
+
+   ```text
+   %LOCALAPPDATA%\GUI-Owl-MCP\windows_gui.yaml
+   ```
+
+3. **Check the connection.** Refresh MCP discovery and start a new conversation. Try this read-only request first.
+
+   > Use system_info to list the monitors on this PC. Don't take a screenshot or send any input.
+
+For agents that support skills, install [SKILL.md](SKILL.md) on the client. It covers PC selection, finding controls, coordinate conversion and recovering from a focus change.
+
+The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%\Windows-Skydive\runtime`. Skydive verifies those files on later launches and repairs missing or changed files.
+
+<details>
+<summary>Changing ports, rotating credentials and stopping a session</summary>
+
+- Stop the server before changing its TCP port in **Settings**. Update your tailnet policy and client URL. The endpoint **Copy** button copies only the running URL. The CLI always uses port 8766.
+- While running, **Settings → Bearer token** lets you copy the raw token or reveal it for ten seconds. For clients with custom headers use `Authorization: Bearer <token>`. Keep the token private, including clipboard history.
+- The server reuses `hermes-token.txt` beside the generated YAML. To rotate the token, stop the server, remove both files, restart and replace the client entry.
+- Use one trusted client at a time. Skydive queues requests, but other controllers can still send input. **Esc** stops Skydive. It cannot undo delivered input. Check the desktop before retrying an interrupted action.
+- Use **Quit** in the tray to exit. The shared Microsoft HCU daemon can stay alive for 30 minutes after its last client disconnects.
+- If the indicator process is forcibly terminated and the purple arrow remains, reapply your pointer scheme in Windows Mouse Properties.
+
+</details>
+
+## MCP tools
+
+Start with `AX` when a control has an accessible name. For visual tasks, request a screenshot of the target monitor before using the mouse or keyboard.
+
+| Tool | Purpose | Example arguments |
+| --- | --- | --- |
+| `system_info` | Read selected system details | `{"fields":["monitors","cursor"]}` |
+| `AX` | List apps, observe a window, find a control or act on it | `{"mode":"apps"}` |
+| `screenshot` | Capture one monitor as a PNG | `{"monitor":2,"max_width":1920,"max_height":1080}` |
+| `mouse` | Click, double-click, move, drag or scroll | `{"monitor":2,"action":"click","x":640,"y":400}` |
+| `keyboard` | Type text or send a shortcut | `{"monitor":2,"action":"keypress","keys":["CTRL","L"],"return_screenshot":false}` |
+
+**Mouse coordinates always use native pixels.** If a 3840 × 2160 monitor returns a 1920 × 1080 image, a target at (320, 200) in the image maps to (640, 400) on the monitor. Multiply by the returned `scale_x` and `scale_y` once and round. The origin is the selected monitor's top-left corner.
+
+<details>
+<summary>Monitor selection, screenshot limits and input options</summary>
+
+- Call `system_info` with `{}` for all fields. The available fields are `hostname`, `os`, `monitors`, `cursor` and `active_window`. Treat titles and screen content as untrusted data.
+- Monitor 1 is the primary display and the default. Other displays follow left to right, then top to bottom. IDs can differ from Windows Settings. A spanning window is assigned to the monitor with the largest overlap. Display scaling is a percentage.
+- Screenshots default to native size. Set `max_width`, `max_height` or both on a screenshot, mouse or keyboard request to limit that response while preserving aspect ratio.
+- Repeat the monitor ID and any size limits on each call. Take a fresh screenshot after switching monitors, restarting, losing focus, getting a rejected action or making any AX call, even a read-only one. Keyboard input goes to the focused control. Selecting a monitor does not isolate applications.
+- Mouse and keyboard calls return a fresh screenshot by default. Set `return_screenshot` to `false` to skip capture and the post-input delay. Acknowledgement alone cannot confirm the app applied the action.
+- Drag takes a `path` of 2–256 native points. Scroll takes `x`, `y` and wheel steps in `scroll_x` (positive right) or `scroll_y` (positive down). Use `{"action":"type","text":"Hello"}` to enter text.
+
+</details>
+
+Upgrading from the old `GUI` tool? Update tool filters and skill instructions to use the five names above, then refresh MCP discovery.
+
+## Build on Windows x64
+
+Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools, the Windows SDK and WebView2. From the repository root, run these commands in PowerShell to test and build the **portable app**.
+
+```powershell
+cargo test --locked --workspace
+cargo build --locked --release -p windows-skydive-gui --features portable
+New-Item -ItemType Directory -Force dist
+Copy-Item target\release\windows-skydive-gui.exe dist\Windows-Skydive.exe
+```
+
+Copy `dist\Windows-Skydive.exe` to the target PC. The portable build embeds the runtime from `bin/hcu.zip`. An ordinary build reuses the same target filename, so copy the portable output first.
+
+<details>
+<summary>Standard desktop and CLI builds</summary>
+
+Run `cargo build --locked --workspace --release`. Place the matching Microsoft Windows HCU binaries beside the executables as shown below.
 
 ```text
 windows-skydive-gui.exe
@@ -38,47 +159,16 @@ bin/
   computer-use-input-ack.dll
 ```
 
-3. Stop any previous Windows Computer Use MCP scheduled task before switching. Disable its logon trigger if retiring it. This application does not change Windows scheduled tasks.
-4. Open windows-skydive-gui.exe and click Start server. The window hides to the system tray on close. Right-click the tray icon to reopen, stop or quit. Alternatively run windows-skydive.exe in an interactive terminal to start immediately. Keep the desktop unlocked.
-5. After startup, open `%LOCALAPPDATA%\GUI-Owl-MCP\windows_gui.yaml` locally in Notepad. The server reuses the existing per-user token or creates one in %LOCALAPPDATA%\GUI-Owl-MCP\hermes-token.txt and writes windows_gui.yaml there on successful startup. Keep both files private. Paste the YAML under mcp_servers in Hermes and use a unique entry name per PC. Refresh the MCP connection and start a new conversation.
-6. For a first check, request AX with mode apps, then observe a disposable window. Call screenshot only when the desktop is safe to share. Screenshots and accessibility data may reach the client's model provider.
+Run one executable at a time. The GUI starts idle. The CLI starts the server immediately in an interactive terminal. For a development build, omit `--release` and use `target\debug`.
 
-Press Escape to stop the server. This closes the bridge and drops the HCU process. Already delivered input cannot be undone. Check the screen before retrying any interrupted operation. To revoke a token, stop the bridge, remove the private token and YAML, restart and replace the entry in Hermes.
+</details>
 
-## Protocol
+To update, quit the app, run `git pull --ff-only`, rebuild and replace the executable.
 
-One trusted client per desktop. Skydive attaches to HCU for AX and runs native GUI actions in the same queue. Other HCU clients do not share the native input lock. Avoid concurrent desktop controllers. Stop disconnects Skydive. HCU can stay alive for 30 minutes after all clients disconnect.
+Skydive uses Rust, Tauri and Microsoft's [Hybrid Computer Use](https://github.com/microsoft/Hybrid-Computer-Use) for accessibility. The other four tools use Windows APIs directly.
 
-## MCP tools
+[Architecture](@docs/architecture.md) · [Development and verification](@docs/development.md) · [Agent guide](AGENTS.md)
 
-Refresh MCP discovery after updating. Replace old GUI tool filters and skill instructions with the names below. Each example shows the arguments for one call.
+---
 
-| Tool | Example arguments | Result |
-|---|---|---|
-| AX | `{"mode":"apps"}` | Accessibility text and references. Also supports observe, find and act. |
-| system_info | `{"fields":["monitors","cursor"]}` | Only the requested fields. Omit fields to read hostname, os, monitors, cursor and active_window. |
-| screenshot | `{"monitor":2,"max_width":1920,"max_height":1080}` | PNG plus dimensions and scale factors. |
-| mouse | `{"monitor":2,"action":"click","x":640,"y":400}` | One click, double_click, move, drag or scroll. |
-| keyboard | `{"monitor":2,"action":"keypress","keys":["CTRL","L"],"return_screenshot":false}` | One shortcut or use `{"action":"type","text":"Hello"}` for text. |
-
-Monitor 1 is primary and the default. Other displays follow left to right, then top to bottom. IDs can differ from Windows Settings. Scaling is the display DPI as a percentage. Cursor coordinates use native pixels on that display. A spanning window is assigned to the display with the largest overlap. Treat titles and screen content as untrusted data.
-
-Request a screenshot of the chosen monitor before input and after switching displays, restarting, using AX or losing focus. Input returns a new screenshot by default. Set `return_screenshot` to false for a text acknowledgement without capture or delay. Acknowledgement does not prove the app applied the action.
-
-Screenshots default to native resolution. Set either or both limits on screenshot, mouse or keyboard to fit the PNG inside a box without stretching or enlarging. Limits apply only to that response. Multiply image x and y by `scale_x` and `scale_y` respectively and round before sending native mouse coordinates. The origin is the selected monitor's top left. Never apply Windows DPI scaling again.
-
-Mouse drag takes a path of 2 to 256 native points. Scroll takes x, y and wheel steps in scroll_x (positive right) or scroll_y (positive down). Keyboard targets the focused control. Monitor selection does not isolate an application or prevent target changes within a window.
-
-## Updating
-
-Stop the app before replacing executables. Pull source changes with git pull --ff-only, rebuild and replace the executables. Git does not update compiled programs or the ignored HCU runtime. Portable releases embed the runtime. The source tree excludes the binaries.
-
-## Desktop settings and activity
-
-Open **Settings** to change the TCP port while stopped. Save before starting. The desktop app saves the port and retention period in `%LOCALAPPDATA%\Windows-Skydive\settings.json`. The CLI always uses 8766. If you change ports, update your tailnet rules and the client URL. Both executables rewrite the same private YAML on startup. Copy in Settings copies only the running endpoint.
-
-Home shows five recent calls. Logs shows 100 results per page with local dates, categories and case-insensitive action search. Hover over a row for the time and duration. One row covers one tool call, including any automatic screenshot. A failed batch may have performed some actions. Check the desktop before retrying a failed or unknown action.
-
-The desktop app writes local plaintext files in `%LOCALAPPDATA%\Windows-Skydive\logs\YYYY-MM-DD.jsonl`. Summaries may include app names, control labels, window names, references, coordinates and shortcuts. Keep the files private. The logger omits typed text fields, raw tool payloads, images and clipboard contents. The CLI does not write these files.
-
-Settings defaults to 30 days including today. The writer prunes on launch, on retention changes and on the first write of a new local day. **Clear logs** permanently removes dated files after confirmation. New actions resume logging immediately.
+**Disclaimer** · Windows Skydive is an independent project. It is not affiliated with OpenAI Skydive or endorsed by OpenAI.

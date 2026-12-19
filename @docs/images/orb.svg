@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="orb">
+<stop stop-color="#fff0ff"/>
+<stop offset=".32" stop-color="#fa8cff"/>
+<stop offset=".72" stop-color="#c026ed"/>
+<stop offset="1" stop-color="#6824ce" stop-opacity=".1"/>
+</radialGradient>
+</defs>
+<circle cx="24" cy="24" r="20" fill="url(#orb)" opacity=".9"/>
+<g fill="none" stroke="#f0a5ff" stroke-width="1.5">
+<ellipse cx="24" cy="24" rx="22" ry="9" transform="rotate(-40 24 24)"/>
+<ellipse cx="24" cy="24" rx="22" ry="9" transform="rotate(40 24 24)"/>
+</g>
+<circle cx="24" cy="24" r="6" fill="#fff1ff"/>
+</svg>

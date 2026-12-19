@@ -125,7 +125,36 @@
 <button id="copy" disabled class="secondary">Copy</button>
 </div>
 </div>
+<div class="line"></div>
+<strong>Bearer token</strong>
+<div class="endpoint">
+<code id="secret">••••••••••••••••</code>
+<button class="secondary" disabled id="reveal">Reveal</button>
+<button class="secondary" disabled id="copyToken" aria-label="Copy bearer token">Copy</button>
+</div>
+<p>Copy the token alone. For a custom header, use <b>Authorization: Bearer &lt;token&gt;</b>.</p>
 <p class="note" id="portNote">Stop the server to change its port.</p>
+</div>
+<h3>Activity UI Settings</h3>
+<div class="panel config">
+<label class="spread">Activity UI scale<select id="toastSize">
+<option value="100">100%</option><option value="125" selected>125%</option>
+<option value="150">150%</option><option value="175">175%</option><option value="200">200%</option>
+</select></label>
+<p>Scales notifications, the monitor glow and click ripples.</p>
+<label class="spread">Toast position
+<select id="toastCorner" aria-label="Toast position">
+<option value="bottom_left">Bottom left</option>
+<option value="bottom_right">Bottom right</option>
+<option value="top_left">Top left</option>
+<option value="top_right">Top right</option>
+</select></label>
+<label class="spread">Toast duration<select id="toastMs">
+<option value="1000">1 second</option><option value="1500">1.5 seconds</option>
+<option value="2000" selected>2 seconds</option><option value="3000">3 seconds</option>
+</select></label>
+<div class="tools"><button id="single" class="secondary">Preview toast</button>
+<button id="burst" class="secondary">Play toast burst</button></div>
 </div>
 <h3>Activity history</h3>
 <div class="panel config">

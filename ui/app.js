@@ -89,6 +89,7 @@ function reset() {
 }
 
 function navigate(name) {
+  hideToken();
   screen = name;
   for (const b of document.querySelectorAll('.nav')) {
     const current = b.dataset.page === name;
@@ -148,13 +149,17 @@ function render(s) {
   $('uptime').textContent = t == null ? '—' : [Math.floor(t/3600),Math.floor(t/60)%60,t%60]
     .map(n => String(n).padStart(2,'0')).join(':');
   $('endpoint').textContent = running ? s.endpoint : 'Unavailable while stopped';
-  $('copy').disabled = !running;
+  $('copy').disabled = $('copyToken').disabled = $('reveal').disabled = !running;
+  if (!running) hideToken();
   $('warning').hidden = !s.logError;
   $('port').disabled = active;
   $('portNote').textContent = active ? 'Stop the server to change its port.' : 'Save changes before starting the server.';
   if (!dirty) {
     $('port').value = s.settings.port;
     $('retention').value = s.settings.retention;
+    $('toastSize').value = s.settings.toast_size;
+    $('toastMs').value = s.settings.toast_ms;
+    $('toastCorner').value = s.settings.toast_corner ?? 'bottom_left';
   }
   $('save').disabled = !dirty;
   serverState = s;
@@ -187,20 +192,63 @@ $('power').onclick = () => {
   if (!stop && dirty) { navigate('settings'); notice('Save your settings before starting.'); return; }
   control(stop ? 'stop' : 'start');
 };
-$('port').oninput = $('retention').oninput = () => {
+$('port').oninput = $('retention').oninput = $('toastCorner').oninput = $('toastSize').oninput = $('toastMs').oninput = () => {
   dirty = true;
   $('saved').textContent = '';
   $('save').disabled = false;
 };
 $('save').onclick = () => {
   if ($('port').reportValidity() && $('retention').reportValidity())
-    control('save',{port:Number($('port').value),retention:Number($('retention').value)});
+    control('save',{port:Number($('port').value),retention:Number($('retention').value),...toastSettings()});
 };
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(serverState.endpoint); $('copy').textContent = 'Copied'; }
   catch { $('copy').textContent = 'Unavailable'; }
   clearTimeout(copyTimer);
   copyTimer = setTimeout(() => $('copy').textContent = 'Copy',2000);
+};
+function toastSettings() {
+  return {toast_corner: $('toastCorner').value, toast_size: Number($('toastSize').value),
+    toast_ms: Number($('toastMs').value)};
+}
+
+for (const id of ['single','burst']) {
+  $(id).onclick = async () => {
+    $('single').disabled = $('burst').disabled = true;
+    try { await invoke('preview_toast', {settings: toastSettings(), burst: id === 'burst'}); }
+    catch (error) { notice(error); }
+    finally { $('single').disabled = $('burst').disabled = false; }
+  };
+}
+
+// Discard late replies if the user switches pages or leaves the window.
+let tokenTimer, tokenCopyTimer, tokenRequest = 0;
+function hideToken() {
+  tokenRequest++;
+  clearTimeout(tokenTimer);
+  $('secret').textContent = '••••••••••••••••';
+  $('reveal').textContent = 'Reveal';
+}
+window.addEventListener('blur', hideToken);
+document.addEventListener('visibilitychange', hideToken);
+$('reveal').onclick = async () => {
+  if ($('reveal').textContent === 'Hide') return hideToken();
+  const request = ++tokenRequest;
+  try {
+    const token = await invoke('bearer_token');
+    if (request !== tokenRequest) return;
+    $('secret').textContent = token;
+    $('reveal').textContent = 'Hide';
+    tokenTimer = setTimeout(hideToken, 10000);
+  } catch (error) { notice(error); }
+};
+$('copyToken').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(await invoke('bearer_token'));
+    $('copyToken').textContent = 'Copied';
+  } catch { $('copyToken').textContent = 'Unavailable'; }
+  clearTimeout(tokenCopyTimer);
+  tokenCopyTimer = setTimeout(() => $('copyToken').textContent = 'Copy', 2000);
 };
 $('folder').onclick = () => invoke('open_logs').catch(notice);
 $('clear').onclick = () => $('confirm').hidden = false;

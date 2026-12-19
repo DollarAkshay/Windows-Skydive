@@ -2,6 +2,7 @@
 //! For a single Hermes request, follow authorize -> handle -> exchange.
 
 mod gui;
+pub mod indicators;
 
 use anyhow::{Context, Result, bail, ensure};
 use axum::{
@@ -41,6 +42,22 @@ pub fn config_dir() -> Result<PathBuf> {
     )
 }
 
+// Reading for Settings must never create credentials or rewrite the client YAML.
+pub fn read_token(dir: &Path) -> Result<String> {
+    let path = dir.join("hermes-token.txt");
+    let token = fs::read_to_string(path)?;
+    let token = token.trim();
+    ensure!(
+        token.len() >= 32
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        "Invalid token file"
+    );
+
+    Ok(token.to_owned())
+}
+
 // Keep the same token across restarts so previously configured clients still work.
 fn credentials(dir: &Path, host: &str) -> Result<String> {
     fs::create_dir_all(dir)?;
@@ -52,16 +69,7 @@ fn credentials(dir: &Path, host: &str) -> Result<String> {
         }
     }
 
-    let token = fs::read_to_string(path)?;
-    let token = token.trim();
-    ensure!(
-        token.len() >= 32
-            && token
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
-        "Invalid token file"
-    );
-
+    let token = read_token(dir)?;
     fs::write(
         dir.join("windows_gui.yaml"),
         format!(
@@ -297,7 +305,14 @@ pub async fn run(ready: impl FnOnce(String)) -> Result<()> {
 }
 
 pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Result<()> {
-    serve_desktop(dir, PORT, ready, |_, _, _| {}).await
+    serve_desktop(
+        dir,
+        PORT,
+        ready,
+        |_, _, _| {},
+        indicators::ToastSettings::default,
+    )
+    .await
 }
 
 // Stop, Escape or child exit can cancel exchange after Windows received input.
@@ -317,6 +332,7 @@ pub async fn serve_desktop(
     port: u16,
     ready: impl FnOnce(String),
     record: impl Fn(&Value, Option<&Value>, Duration),
+    toast_settings: impl Fn() -> indicators::ToastSettings,
 ) -> Result<()> {
     for file in [
         "computer-use.exe",
@@ -404,6 +420,7 @@ pub async fn serve_desktop(
         auth,
         tx,
     });
+    let mut renderer = indicators::Session::start().context("Cannot launch activity indicators")?;
     ready(format!("http://{host}/mcp"));
 
     // One loop owns both pipes. Finish each call before sending another so a click
@@ -417,6 +434,8 @@ pub async fn serve_desktop(
                 continue;
             }
             let start = std::time::Instant::now();
+            let showing =
+                q["method"] == "tools/call" && renderer.begin(&q["params"], toast_settings());
             let mut pending = PendingCall((q["method"] == "tools/call").then_some(
                 |response: Option<&Value>| record(&q["params"], response, start.elapsed()),
             ));
@@ -446,6 +465,17 @@ pub async fn serve_desktop(
                         response
                     })
             };
+            if showing {
+                let clicked = q["params"]["name"] == "mouse"
+                    && matches!(
+                        q["params"]["arguments"]["action"].as_str(),
+                        Some("click" | "double_click")
+                    )
+                    && r.as_ref().is_ok_and(|response| {
+                        response["result"].is_object() && response["result"]["isError"] != true
+                    });
+                renderer.end(clicked);
+            }
             if let Some(finish) = pending.0.take() {
                 finish(r.as_ref().ok());
             }

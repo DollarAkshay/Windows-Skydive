@@ -15,16 +15,19 @@ use std::{
 };
 use tauri::{Manager, State, menu::MenuBuilder, tray::TrayIconBuilder};
 use tokio::sync::oneshot;
+use windows_skydive::indicators::ToastSettings;
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Settings {
     port: u16,
     retention: u16,
+    #[serde(flatten)]
+    toast: ToastSettings,
 }
 
 impl Settings {
     fn valid(&self) -> bool {
-        self.port > 0 && (1..=3650).contains(&self.retention)
+        self.toast.valid() && self.port > 0 && (1..=3650).contains(&self.retention)
     }
 }
 struct Server {
@@ -80,8 +83,14 @@ async fn run(state: Control, port: u16, log: Log) -> Result<(), String> {
             );
         }
     };
-    match windows_skydive::serve_desktop(dir, port, ready, |p, r, t| summary::record(&log, p, r, t))
-        .await
+    match windows_skydive::serve_desktop(
+        dir,
+        port,
+        ready,
+        |p, r, t| summary::record(&log, p, r, t),
+        || state.lock().unwrap().settings.toast,
+    )
+    .await
     {
         Ok(()) => Ok(()),
         Err(e) => {
@@ -106,6 +115,31 @@ async fn run(state: Control, port: u16, log: Log) -> Result<(), String> {
             })
         }
     }
+}
+
+// Keep the secret out of the status response and saved preferences.
+#[tauri::command]
+fn bearer_token(state: State<Control>) -> Result<String, String> {
+    if state.lock().unwrap().phase != "Running" {
+        return Err("Start the server first.".into());
+    }
+    windows_skydive::config_dir()
+        .and_then(|dir| windows_skydive::read_token(&dir))
+        .map_err(|_| "Cannot read the bearer token.".into())
+}
+
+#[tauri::command]
+async fn preview_toast(settings: ToastSettings, burst: bool) -> Result<(), String> {
+    if !settings.valid() {
+        return Err("Invalid toast settings.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        windows_skydive::indicators::preview(settings, burst)
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or_else(|| "Could not display preview.".into())
 }
 
 #[tauri::command]
@@ -150,7 +184,7 @@ fn control(
         "save" => {
             let next = settings
                 .filter(Settings::valid)
-                .ok_or("Invalid port or retention period.")?;
+                .ok_or("Invalid port, toast size, duration or retention period.")?;
             if server.active() && next.port != server.settings.port {
                 return Err("Stop the server before changing the port.".into());
             }
@@ -202,6 +236,10 @@ fn data_dir() -> PathBuf {
 }
 
 fn main() {
+    if windows_skydive::indicators::renderer_mode() {
+        return;
+    }
+
     let path = data_dir().join("settings.json");
     let mut error = String::new();
     let settings = match fs::read(&path) {
@@ -211,6 +249,7 @@ fn main() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Settings {
             port: windows_skydive::PORT,
             retention: 30,
+            toast: ToastSettings::default(),
         }),
         _ => None,
     }
@@ -219,6 +258,7 @@ fn main() {
         Settings {
             port: windows_skydive::PORT,
             retention: 30,
+            toast: ToastSettings::default(),
         }
     });
     #[cfg(feature = "portable")]
@@ -250,7 +290,12 @@ fn main() {
     tauri::Builder::default()
         .manage(Control::new(Mutex::new(server)))
         .invoke_handler(tauri::generate_handler![
-            control, history, clear_logs, open_logs
+            control,
+            history,
+            clear_logs,
+            open_logs,
+            bearer_token,
+            preview_toast
         ])
         .setup(|app| {
             let menu = MenuBuilder::new(app)
@@ -292,6 +337,7 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("Windows GUI startup failed");
 }
+
 #[test]
 fn settings_limits() {
     for (port, retention, valid) in [
@@ -301,6 +347,49 @@ fn settings_limits() {
         (8766, 0, false),
         (8766, 3651, false),
     ] {
-        assert_eq!(Settings { port, retention }.valid(), valid);
+        assert_eq!(
+            Settings {
+                port,
+                retention,
+                toast: ToastSettings::default()
+            }
+            .valid(),
+            valid
+        );
     }
+}
+
+// Older settings files have no corner preference.
+#[test]
+fn default_toast_corner() {
+    let settings: Settings = serde_json::from_value(json!({"port":8766,"retention":30})).unwrap();
+    assert_eq!(
+        settings.toast.toast_corner,
+        windows_skydive::indicators::Corner::BottomLeft
+    );
+    assert_eq!(
+        serde_json::to_value(settings).unwrap()["toast_corner"],
+        "bottom_left"
+    );
+}
+
+// Loading an older corner-only file preserves its corner and adds the new defaults.
+#[test]
+fn toast_preferences_round_trip() {
+    let mut old: Settings =
+        serde_json::from_value(json!({"port":8766,"retention":30,"toast_corner":"top_right"}))
+            .unwrap();
+    assert_eq!((old.toast.toast_size, old.toast.toast_ms), (125, 2000));
+    old.toast.toast_size = 175;
+    old.toast.toast_ms = 1500;
+    let saved = serde_json::to_value(old).unwrap();
+    assert_eq!(saved["toast_corner"], "top_right");
+    let mut restored: Settings = serde_json::from_value(saved).unwrap();
+    assert_eq!(
+        (restored.toast.toast_size, restored.toast.toast_ms),
+        (175, 1500)
+    );
+    assert!(restored.valid());
+    restored.toast.toast_ms = 0;
+    assert!(!restored.valid());
 }

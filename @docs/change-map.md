@@ -60,3 +60,7 @@ When changing versions, compare both manifests, the Tauri version and the MCP ve
 - Put operator steps in [README](../README.md), runtime behavior in [architecture](architecture.md), cross-file dependencies here and test evidence in [development](development.md).
 - Add a route to [AGENTS.md](../AGENTS.md) only when a recurring task needs a different starting point. Link to an existing explanation rather than copying it.
 - After changing docs, follow one route from the root as a new contributor. Verify that the cited function still exists, the links resolve and the stated check actually detects the failure described. Keep hypothetical features clearly marked.
+
+## Cursor and activity indicators
+
+Check the start and finish events in src/lib.rs, privacy rules in src/indicators.rs and drawing in src/indicators/render.rs. Keep the helper entry point ahead of Tauri initialization and runtime extraction. ToastSettings in src/indicators.rs stores toast_corner, toast_size and toast_ms. The desktop flattens these into settings.json. The existing toast_size key controls activity scale for toasts, glow and ripples. Check preview_toast, bearer_token and their handlers in ui/app.js when editing Settings. Verify old settings still default to bottom left.

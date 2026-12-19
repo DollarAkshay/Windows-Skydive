@@ -14,7 +14,7 @@ Hermes -> POST /mcp -> Rust queue -> AX via attached HCU or GUI via Win32
 | [src/main.rs](../src/main.rs) | Starts immediately. Ctrl+C drops the server future. |
 | [desktop/src/main.rs](../desktop/src/main.rs) | Starts idle. The Tauri command `control` starts and stops the server task, reports status and saves desktop preferences. Closing the window hides it. Tray Quit stops the task and exits. |
 
-The tray app runs the library directly. It does not launch the CLI. [ui/app.js](../ui/app.js) invokes `control` and polls status. [desktop/tauri.conf.json](../desktop/tauri.conf.json) embeds [ui/](../ui/) in the desktop build. The frontend never needs the token.
+The tray app runs the library directly. It does not launch the CLI. [ui/app.js](../ui/app.js) invokes `control` and polls status. [desktop/tauri.conf.json](../desktop/tauri.conf.json) embeds [ui/](../ui/) in the desktop build. Only Reveal and Copy request the raw token through the bearer_token command while running. Status, settings and logs exclude it.
 
 ## Startup and state
 
@@ -69,3 +69,11 @@ An HTTP disconnect does not cancel input already sent. A child disconnect, inval
 The desktop loop calls the GUI recorder once per dispatched tool call. A JSON-RPC error or HCU isError marks the call failed. Cancellation or a missing response gives an unknown outcome. The recorder summarizes up to six actions plus a count for longer batches. A reference such as r12 stays a reference unless the request provides more context. No extra HCU calls are made.
 
 A bounded queue feeds one file writer. A full queue or a write failure raises a warning in the window. The history command reads newest files first in reverse 32 KiB blocks and returns up to 101 matches so the UI can enable Next. The CLI supplies a no-op recorder.
+
+## Windows indicators
+
+After the HCU handshake the server starts a second copy of its EXE in indicator mode. It reads a private stdin pipe before any Tauri or server initialization. [Session](../src/indicators.rs) sends an allowlisted label, monitor, optional click point, icon and toast preferences. AX batches use the first action. The helper owns the temporary standard arrow and restores the saved copy when the pipe closes. No cursor scheme is written to disk.
+
+[Rendering](../src/indicators/render.rs) uses four narrow click-through Win32 layers plus separate toast and ripple layers. The renderer keeps the latest four toasts for the configured duration (two seconds by default) and clears the stack when the display or corner changes. Each layer requires confirmed WDA_EXCLUDEFROMCAPTURE before display. The timer runs only during activity and the five-second tail plus fade. The helper sleeps without overlay windows while idle.
+
+Settings previews draw sample cards on the foreground display through the same native renderer without starting a server or sending input.

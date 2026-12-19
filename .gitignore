@@ -14,6 +14,9 @@ __pycache__/
 *.pyc
 *.log
 *.png
+!/@docs/images/overview.png
+!/@docs/images/logs.png
+!/@docs/images/toasts.png
 *.jpg
 hermes-token.txt
 windows_gui.yaml

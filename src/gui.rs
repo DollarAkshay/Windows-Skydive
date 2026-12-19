@@ -16,6 +16,27 @@ struct Monitor {
     device: String,
 }
 
+// Use the same display ordering as screenshots. AX does not supply a monitor,
+// so the foreground window is the best available hint for the border.
+pub(crate) fn indicator_bounds(id: Option<usize>) -> Option<(i32, i32, i32, i32)> {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect},
+    };
+    let displays = windows::monitors().ok()?;
+    let id = id
+        .or_else(|| {
+            let mut rect = RECT::default();
+            if unsafe { GetWindowRect(GetForegroundWindow(), &mut rect) } == 0 {
+                return None;
+            }
+            windows::largest_overlap(&displays, rect)
+        })
+        .unwrap_or(1);
+    let m = displays.iter().find(|m| m.id == id)?;
+    Some((m.left, m.top, m.width, m.height))
+}
+
 impl Monitor {
     fn desktop(&self, x: i32, y: i32) -> Result<(i32, i32)> {
         ensure!(

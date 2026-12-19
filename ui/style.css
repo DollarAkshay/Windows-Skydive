@@ -80,4 +80,6 @@ main>section{flex-shrink:0}
 .time small{display:block;margin-top:3px}
 @media(max-width:700px){.shell aside{width:130px}.shell main{padding:18px 14px}.brand{font-size:16px}.server{flex-wrap:wrap}}
 .time small{font-size:10px}
-#endpoint{user-select:text}
+#endpoint,#secret{user-select:text;text-align:left}
+.config label.spread{margin:6px 0}
+.config select{min-width:118px}

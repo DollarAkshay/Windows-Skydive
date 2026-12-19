@@ -84,3 +84,7 @@ The initial portable release passed those checks and the four workspace tests. D
 ### Standard build
 
 Package the two release executables and README together. Keep HCU binaries and local state outside the archive. Record the commit, tested HCU version, checks performed and any untested behavior in the handoff. The initial bridge tests use mocks. Treat real PC compatibility as unverified until a live check is recorded.
+
+## Indicator checks
+
+Rust unit tests exercise pointer pixels, corner placement, default settings, label privacy and the inactivity timer. They never install the pointer. On an authorized test desktop, check cursor restoration on Stop, Escape, tray Quit and parent exit. Verify overlays stay out of native and resized screenshots on two displays with different scaling. Check click-through, corner selection, ripple alignment and no activity for system_info. Live verification is pending.
