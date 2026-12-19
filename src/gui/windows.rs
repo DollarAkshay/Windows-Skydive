@@ -1,0 +1,454 @@
+use super::*;
+use std::{mem::size_of, ptr::null_mut};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::Gdi::*,
+    UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+};
+
+// Restore the worker thread's DPI mode before it returns to the pool.
+pub(super) struct Dpi(DPI_AWARENESS_CONTEXT);
+impl Dpi {
+    pub fn enter() -> Result<Self> {
+        let prev =
+            unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+        ensure!(!prev.is_null(), "Cannot enable physical pixel coordinates");
+        Ok(Self(prev))
+    }
+}
+impl Drop for Dpi {
+    fn drop(&mut self) {
+        unsafe {
+            SetThreadDpiAwarenessContext(self.0);
+        }
+    }
+}
+
+pub(super) fn monitors() -> Result<Vec<Monitor>> {
+    unsafe extern "system" fn add(handle: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> i32 {
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        if unsafe { GetMonitorInfoW(handle, &mut info.monitorInfo) } == 0 {
+            return 0;
+        }
+        let r = info.monitorInfo.rcMonitor;
+        // EnumDisplayMonitors calls this synchronously while the vector is alive.
+        let list = unsafe { &mut *(data as *mut Vec<Monitor>) };
+        list.push(Monitor {
+            id: 0,
+            left: r.left,
+            top: r.top,
+            width: r.right - r.left,
+            height: r.bottom - r.top,
+            device: String::from_utf16_lossy(&info.szDevice),
+        });
+        1
+    }
+    let mut list: Vec<Monitor> = vec![];
+    ensure!(
+        unsafe {
+            EnumDisplayMonitors(
+                null_mut(),
+                null_mut(),
+                Some(add),
+                &mut list as *mut _ as isize,
+            )
+        } != 0
+            && !list.is_empty(),
+        "Cannot enumerate monitors"
+    );
+    list.sort_by_key(|m| (m.left != 0 || m.top != 0, m.left, m.top));
+    for (i, m) in list.iter_mut().enumerate() {
+        m.id = i + 1;
+    }
+    Ok(list)
+}
+
+fn focus() -> (usize, usize) {
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    if unsafe { GetGUIThreadInfo(0, &mut info) } == 0 {
+        return (0, 0);
+    }
+    (info.hwndActive as usize, info.hwndFocus as usize)
+}
+
+pub(super) fn capture(m: &Monitor, width: i32, height: i32) -> Result<(Frame, Vec<u8>)> {
+    ensure!(monitors()?.contains(m), "Display layout changed");
+    let mut pixels = vec![0u8; width as usize * height as usize * 4];
+    let before = focus();
+    // Copy only this monitor's rectangle. A negative bitmap height keeps row 0 at the top.
+    let mut info = BITMAPINFO::default();
+    info.bmiHeader = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: width,
+        biHeight: -height,
+        biPlanes: 1,
+        biBitCount: 32,
+        ..Default::default()
+    };
+    unsafe {
+        let screen = GetDC(null_mut());
+        ensure!(!screen.is_null(), "Desktop unavailable");
+        let dc = CreateCompatibleDC(screen);
+        let bitmap = CreateCompatibleBitmap(screen, width, height);
+        let old = SelectObject(dc, bitmap);
+        let copied = !dc.is_null()
+            && !bitmap.is_null()
+            && !old.is_null()
+            && if (width, height) == (m.width, m.height) {
+                BitBlt(
+                    dc,
+                    0,
+                    0,
+                    width,
+                    height,
+                    screen,
+                    m.left,
+                    m.top,
+                    SRCCOPY | CAPTUREBLT,
+                ) != 0
+            } else {
+                // Downsample at capture time so PNG encoding only processes the requested size.
+                SetStretchBltMode(dc, HALFTONE) != 0
+                    && SetBrushOrgEx(dc, 0, 0, null_mut()) != 0
+                    && StretchBlt(
+                        dc,
+                        0,
+                        0,
+                        width,
+                        height,
+                        screen,
+                        m.left,
+                        m.top,
+                        m.width,
+                        m.height,
+                        SRCCOPY | CAPTUREBLT,
+                    ) != 0
+            };
+        SelectObject(dc, old);
+        let read = copied
+            && GetDIBits(
+                dc,
+                bitmap,
+                0,
+                height as u32,
+                pixels.as_mut_ptr().cast(),
+                &mut info,
+                DIB_RGB_COLORS,
+            ) == height;
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        ReleaseDC(null_mut(), screen);
+        ensure!(read, "Windows screen capture failed");
+    }
+    for p in pixels.chunks_exact_mut(4) {
+        p.swap(0, 2);
+        p[3] = 255;
+    }
+    ensure!(
+        monitors()?.contains(m),
+        "Display layout changed during capture"
+    );
+    Ok((
+        Frame {
+            monitor: m.clone(),
+            focus: if before == focus() { before } else { (0, 0) },
+        },
+        pixels,
+    ))
+}
+
+fn mouse(flags: u32, data: i32) -> INPUT {
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dwFlags: flags,
+                mouseData: data as u32,
+                ..Default::default()
+            },
+        },
+    }
+}
+
+fn key(vk: u16, scan: u16, flags: u32) -> INPUT {
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: scan,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    }
+}
+
+fn send(events: &[INPUT]) -> Result<()> {
+    ensure!(
+        !events.is_empty()
+            && unsafe {
+                SendInput(
+                    events.len() as u32,
+                    events.as_ptr(),
+                    size_of::<INPUT>() as i32,
+                )
+            } == events.len() as u32,
+        "Windows did not accept all input"
+    );
+    Ok(())
+}
+
+fn shortcut(names: Vec<String>) -> Result<Vec<INPUT>> {
+    ensure!((1..=6).contains(&names.len()), "Expected one shortcut");
+    let mut codes = Vec::new();
+    for name in names {
+        let name = name.to_ascii_uppercase();
+        let code = match name.as_str() {
+            "CTRL" | "CONTROL" => VK_CONTROL,
+            "SHIFT" => VK_SHIFT,
+            "ALT" => VK_MENU,
+            "WIN" => VK_LWIN,
+            "ENTER" => VK_RETURN,
+            "TAB" => VK_TAB,
+            "SPACE" => VK_SPACE,
+            "BACKSPACE" => VK_BACK,
+            "DELETE" => VK_DELETE,
+            "LEFT" => VK_LEFT,
+            "RIGHT" => VK_RIGHT,
+            "UP" => VK_UP,
+            "DOWN" => VK_DOWN,
+            "HOME" => VK_HOME,
+            "END" => VK_END,
+            "PAGEUP" => VK_PRIOR,
+            "PAGEDOWN" => VK_NEXT,
+            "ESC" | "ESCAPE" => bail!("Escape is reserved for stopping Skydive"),
+            _ if name.len() == 1 && name.as_bytes()[0].is_ascii_alphanumeric() => {
+                name.as_bytes()[0] as u16
+            }
+            _ => {
+                VK_F1
+                    + name
+                        .strip_prefix('F')
+                        .and_then(|s| s.parse::<u16>().ok())
+                        .filter(|n| (1..=24).contains(n))
+                        .ok_or_else(|| anyhow::anyhow!("Unsupported key"))?
+                    - 1
+            }
+        };
+        codes.push(code);
+    }
+    Ok(codes
+        .iter()
+        .map(|&c| key(c, 0, 0))
+        .chain(codes.iter().rev().map(|&c| key(c, 0, KEYEVENTF_KEYUP)))
+        .collect())
+}
+
+fn position((x, y): (i32, i32)) -> Result<()> {
+    let mut actual = POINT::default();
+    ensure!(
+        unsafe { SetCursorPos(x, y) != 0 && GetCursorPos(&mut actual) != 0 }
+            && actual.x == x
+            && actual.y == y,
+        "Pointer did not reach the target"
+    );
+    Ok(())
+}
+
+pub(super) fn input(a: Action, f: &Frame, cancel: &std::sync::atomic::AtomicBool) -> Result<()> {
+    let m = &f.monitor;
+    let check = || -> Result<()> {
+        ensure!(
+            !cancel.load(std::sync::atomic::Ordering::Acquire)
+                && unsafe { GetAsyncKeyState(VK_ESCAPE as i32) } >= 0,
+            "Stopped by Escape"
+        );
+        ensure!(monitors()?.contains(m), "Display layout changed");
+        Ok(())
+    };
+    check()?;
+    // A new foreground window can cover the intended target. Animations within
+    // the same window should not prevent clicks.
+    ensure!(
+        f.focus.0 != 0 && focus().0 == f.focus.0,
+        "Foreground window changed"
+    );
+    let at = |x, y| position(m.desktop(x, y)?);
+    let left = mouse(MOUSEEVENTF_LEFTDOWN, 0);
+    let up = mouse(MOUSEEVENTF_LEFTUP, 0);
+    match a {
+        Action::Click { x, y, button } => {
+            let (down, release) = match button.as_deref().unwrap_or("left") {
+                "left" => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+                "right" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+                "middle" => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+                _ => bail!("Invalid mouse button"),
+            };
+            at(x, y)?;
+            send(&[mouse(down, 0), mouse(release, 0)])
+        }
+        Action::DoubleClick { x, y } => {
+            at(x, y)?;
+            send(&[left, up, left, up])
+        }
+        Action::Move { x, y } => at(x, y),
+        Action::Scroll {
+            x,
+            y,
+            scroll_x,
+            scroll_y,
+        } => {
+            let mut events = vec![];
+            for (steps, flag, sign) in [
+                (scroll_x, MOUSEEVENTF_HWHEEL, 1),
+                (scroll_y, MOUSEEVENTF_WHEEL, -1),
+            ] {
+                if let Some(n) = steps.filter(|n| *n != 0) {
+                    ensure!(n.unsigned_abs() <= 100, "Scroll limited to 100 steps");
+                    events.push(mouse(flag, n * 120 * sign))
+                }
+            }
+            ensure!(!events.is_empty(), "Provide scroll_x or scroll_y");
+            at(x, y)?;
+            send(&events)
+        }
+        Action::Drag { path } => {
+            ensure!(
+                (2..=256).contains(&path.len()),
+                "Drag requires 2 to 256 points"
+            );
+            let points = path
+                .iter()
+                .map(|p| m.desktop(p.x, p.y))
+                .collect::<Result<Vec<_>>>()?;
+            position(points[0])?;
+            send(&[left])?;
+            // Release even when a display disconnects or the user interrupts a drag.
+            let movement = points.windows(2).try_for_each(|pair| -> Result<()> {
+                let [(x, y), (end_x, end_y)] = [pair[0], pair[1]];
+                let steps = if points.len() == 2 { 16 } else { 1 };
+                for i in 1..=steps {
+                    std::thread::sleep(std::time::Duration::from_millis(8));
+                    check()?;
+                    position((x + (end_x - x) * i / steps, y + (end_y - y) * i / steps))?;
+                }
+                Ok(())
+            });
+            let release = send(&[up]);
+            movement.and(release)
+        }
+        Action::Keypress { .. } | Action::Type { .. } => {
+            let events = match a {
+                Action::Keypress { keys } => shortcut(keys)?,
+                Action::Type { text } => {
+                    ensure!(
+                        !text.is_empty() && text.len() <= 4096,
+                        "Type 1 to 4096 bytes per call"
+                    );
+                    text.encode_utf16()
+                        .flat_map(|c| {
+                            [
+                                key(0, c, KEYEVENTF_UNICODE),
+                                key(0, c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP),
+                            ]
+                        })
+                        .collect()
+                }
+                _ => unreachable!(),
+            };
+            let mut rect = RECT::default();
+            ensure!(
+                f.focus.0 != 0
+                    && f.focus == focus()
+                    && unsafe { GetWindowRect(f.focus.0 as HWND, &mut rect) } != 0
+                    && rect.left < m.left + m.width
+                    && rect.right > m.left
+                    && rect.top < m.top + m.height
+                    && rect.bottom > m.top,
+                "Focused window changed or is on another monitor"
+            );
+            send(&events)
+        }
+        _ => unreachable!(),
+    }
+}
+
+// Query the display layout only for fields that need monitor IDs.
+pub(super) fn system_info(selected: &[&str]) -> Result<Value> {
+    use windows_sys::{
+        Wdk::System::SystemServices::RtlGetVersion,
+        Win32::System::{SystemInformation::OSVERSIONINFOW, WindowsProgramming::GetComputerNameW},
+    };
+    let displays = if selected
+        .iter()
+        .any(|s| matches!(*s, "monitors" | "cursor" | "active_window"))
+    {
+        monitors()?
+    } else {
+        vec![]
+    };
+    let mut result = json!({});
+    for &field in selected {
+        result[field]=match field{
+            "hostname"=>{
+                let mut buf=[0u16;256];
+                let mut n=buf.len() as u32;
+                ensure!(unsafe{GetComputerNameW(buf.as_mut_ptr(),&mut n)}!=0,"Cannot read hostname");
+                json!(String::from_utf16_lossy(&buf[..n as usize]))
+            }
+            "os"=>{
+                let mut v=OSVERSIONINFOW{dwOSVersionInfoSize:size_of::<OSVERSIONINFOW>() as u32,..Default::default()};
+                ensure!(unsafe{RtlGetVersion(&mut v)}==0,"Cannot read Windows version");
+                let version=if v.dwMajorVersion==10 && v.dwBuildNumber>=22000 {11}else{v.dwMajorVersion};
+                json!(format!("Windows {version} (build {})",v.dwBuildNumber))
+            }
+            "monitors"=>Value::Array(displays.iter().map(|m|{
+                let handle=unsafe{MonitorFromPoint(POINT{x:m.left,y:m.top},MONITOR_DEFAULTTONULL)};
+                let (mut x,mut y)=(0,0);
+                let hr=unsafe{GetDpiForMonitor(handle,MDT_EFFECTIVE_DPI,&mut x,&mut y)};
+                let scaling=(hr==0).then(|| (x*100+48)/96);
+                json!({"id":m.id,"primary":m.id==1,"width":m.width,"height":m.height,"scaling":scaling})
+            }).collect()),
+            "cursor"=>{
+                let mut p=POINT::default();
+                ensure!(unsafe{GetCursorPos(&mut p)}!=0,"Cannot read cursor");
+                displays.iter().find_map(|m|{
+                    let (x,y)=(p.x-m.left,p.y-m.top);
+                    m.desktop(x,y).ok().map(|_|json!({"monitor":m.id,"x":x,"y":y}))
+                }).unwrap_or(Value::Null)
+            }
+            "active_window"=>{
+                let hwnd=unsafe{GetForegroundWindow()};
+                let mut rect=RECT::default();
+                if hwnd.is_null()||unsafe{GetWindowRect(hwnd,&mut rect)}==0{Value::Null}else{
+                    let mut buf=[0u16;1024];
+                    let n=unsafe{GetWindowTextW(hwnd,buf.as_mut_ptr(),buf.len() as i32)};
+                    let id=largest_overlap(&displays,rect);
+                    json!({"title":String::from_utf16_lossy(&buf[..n as usize]),"monitor":id})
+                }
+            }
+            _=>unreachable!()
+        };
+    }
+    Ok(json!({"content":[text(result.to_string())],"structuredContent":result}))
+}
+
+pub(super) fn largest_overlap(displays: &[Monitor], rect: RECT) -> Option<usize> {
+    let mut best = None;
+    let mut area = 0i64;
+    for m in displays {
+        let w = (rect.right.min(m.left + m.width) - rect.left.max(m.left)).max(0);
+        let h = (rect.bottom.min(m.top + m.height) - rect.top.max(m.top)).max(0);
+        let overlap = i64::from(w) * i64::from(h);
+        if overlap > area {
+            area = overlap;
+            best = Some(m.id);
+        }
+    }
+    best
+}

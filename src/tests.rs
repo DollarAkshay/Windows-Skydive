@@ -89,11 +89,9 @@ async fn mcp_handshake_and_restricted_tools() {
     assert!(rx.try_recv().is_err());
 }
 
-// Simulate one HCU connection for tool discovery, AX observation and a GUI screenshot.
-// Check that the bridge hides the shell tool and preserves request IDs, the AX
-// reference, the returned text and the sample image data.
+// HCU supplies AX only. The bridge publishes native GUI and hides shell access.
 #[tokio::test]
-async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
+async fn preserves_ax_refs_and_advertises_native_gui() {
     let (app, mut requests) = test_app();
 
     // Two ends of an in-memory pipe stand in for the real HCU connection.
@@ -111,7 +109,6 @@ async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
             "tools/list",
             "tools/list",
             "tools/call",
-            "tools/call",
         ] {
             let msg: Value =
                 serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
@@ -124,9 +121,7 @@ async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
                     assert_eq!(msg["params"]["arguments"]["root"], "r22");
                     json!({"content":[{"type":"text","text":"r22 Search"}]})
                 }
-                _ => {
-                    json!({"content":[{"type":"image","mimeType":"image/png","data":"iVBORw0KGgo="}]})
-                }
+                _ => panic!("Unexpected HCU call"),
             };
             send(
                 &mut w,
@@ -145,10 +140,6 @@ async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
             "tools/call",
             json!({"name":"AX","arguments":{"mode":"observe","root":"r22"}}),
         ),
-        (
-            "tools/call",
-            json!({"name":"GUI","arguments":{"actions":[{"type":"screenshot"}]}}),
-        ),
     ]
     .into_iter()
     .enumerate()
@@ -163,9 +154,20 @@ async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
         assert_eq!(response["id"], index);
         let result = &response["result"];
         match index {
-            0 => assert_eq!(result["tools"], json!([{"name":"GUI"},{"name":"AX"}])),
+            0 => {
+                let names: Vec<_> = result["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|t| t["name"].as_str().unwrap())
+                    .collect();
+                assert_eq!(
+                    names,
+                    ["AX", "system_info", "screenshot", "mouse", "keyboard"]
+                );
+            }
             1 => assert_eq!(result["content"][0]["text"], "r22 Search"),
-            _ => assert_eq!(result["content"][0]["data"], "iVBORw0KGgo="),
+            _ => unreachable!(),
         }
     }
     mock.await.unwrap();
@@ -180,5 +182,17 @@ async fn rejects_mismatched_response_ids() {
         exchange(&mut reader, &mut tokio::io::sink(), &json!({"id":9}))
             .await
             .is_err()
+    );
+}
+
+// Keep text options when filtering screenshot modes from a nested AX schema.
+#[test]
+fn ax_discovery_keeps_text_only() {
+    let mut schema =
+        json!({"oneOf":[{"properties":{"observe":{"enum":["tree","full","screenshot","diff"]}}}]});
+    text_only_ax(&mut schema);
+    assert_eq!(
+        schema["oneOf"][0]["properties"]["observe"]["enum"],
+        json!(["tree", "diff"])
     );
 }

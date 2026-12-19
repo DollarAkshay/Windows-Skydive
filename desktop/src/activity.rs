@@ -247,7 +247,15 @@ mod tests {
                 Some(i),
             );
         }
-        let params = json!({"name":"GUI","arguments":{"actions":[{"type":"screenshot"}]}});
+        // An input without a screenshot still produces one Input row. Its text stays private.
+        let input = json!({"name":"keyboard","arguments":{"monitor":2,"return_screenshot":false,"action":"type","text":"PRIVATE"}});
+        crate::summary::record(
+            &log,
+            &input,
+            Some(&json!({"result":{"content":[{"type":"text","text":"Input sent"}]}})),
+            Duration::ZERO,
+        );
+        let params = json!({"name":"screenshot","arguments":{}});
         crate::summary::record(
             &log,
             &params,
@@ -269,6 +277,11 @@ mod tests {
         assert_eq!(rows.len(), 5);
         assert_eq!(rows[0]["result"], "Unknown");
         assert_eq!(rows[1]["result"], "Failed");
+        assert_eq!(rows[1]["kind"], "Capture");
+        assert_eq!(rows[2]["kind"], "Input");
+        assert_eq!(rows[2]["result"], "OK");
+        assert_eq!(rows[2]["summary"], "Monitor 2 · Enter text");
+        assert_eq!(rows[3]["kind"], "AX");
         assert!(
             !fs::read_to_string(dir.join(format!("{today}.jsonl")))
                 .unwrap()

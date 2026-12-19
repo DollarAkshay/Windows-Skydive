@@ -19,14 +19,14 @@ The folder name `GUI-Owl-MCP` is a compatibility choice. Renaming it silently wo
 
 ## Tools and desktop state
 
-**Input.** Hermes sends a tool name and arguments. The installed HCU process provides the schemas. Start with [handle, exchange and handshake](../src/lib.rs) and the simulated peer in [src/tests.rs](../src/tests.rs).
+**Input.** HCU provides AX. [Native GUI](../src/gui.rs) owns four native schemas and [Windows calls](../src/gui/windows.rs).
 
-**Output.** Hermes receives the HCU result or error. AX references can be used by later calls in the same HCU process. GUI image blocks pass through without decoding. The bridge has no image history or reasoning budget.
+**Output.** AX returns text. system_info returns requested metadata. Native tools return a PNG with scale factors or a text acknowledgement when input skips capture via `return_screenshot: false`.
 
-- **Changing a tool name or adding a capability** affects both the call allowlist in `handle` and the discovery filter in `exchange`. The startup handshake also requires both current names. Test discovery, direct calls to unlisted names and what happens when a required tool is missing.
+Keep the HTTP allowlist and local GUI discovery in sync. Only AX needs HCU.
 - **Updating HCU** requires a matched set of runtime files. Record the upstream version or commit used for the live check. Compare the actual `tools/list` schemas before changing example arguments. The bridge does not pin an HCU version in Cargo.
-- **Changing coordinates** affects screenshots, zoom and input together. For example, if a future monitor crop starts at frame pixel (680, 0), a point at (20, 30) in an unscaled crop refers to (700, 30) in the full frame. A resized crop also requires scale conversion. Apply the offset and scale once. Never assume the monitor resolution equals the returned frame size.
-- **Checking the result** starts with `preserves_ax_refs_and_png_on_one_stdio_connection`. It proves message forwarding. A real visual check must separately confirm where an input lands. For a coordinate change include a secondary monitor to the left of the primary and a window spanning the boundary.
+Native GUI points are monitor-local pixels. Add the signed Windows origin exactly once.
+Test negative origins, bounds, PNG dimensions and discovery in Rust. Live monitor checks need permission.
 
 ## Tray and window
 

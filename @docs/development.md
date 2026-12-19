@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**Five-tool build.** Ten bridge and four desktop Rust unit tests passed. No live desktop or Hermes checks performed.
+
 **Desktop redesign, v0.1.1 working tree.** Five bridge tests and four desktop tests passed offline. The latter cover settings bounds, AX and GUI summaries, field omission, daily history, retention and pagination. A Node mock exercised the frontend with simulated Tauri responses. Real WebView2 rendering, clipboard, tray, HCU and desktop input remain unverified.
 
 **Baseline at commit `fbcfb26` (v0.1.0).** Both Windows x64 MSVC release executables built. Formatting and four in-memory Rust tests passed. No live Hermes connection, real HCU build, Windows input, tray behavior or multi-monitor mapping was verified by that run. The next useful live check is discovery followed by read-only AX observation on a designated PC.
@@ -38,7 +40,7 @@ cargo test --locked --lib preserves_ax_refs_and_png_on_one_stdio_connection
 | --- | --- | --- |
 | `rejects_invalid_credentials_hosts_and_origins_before_dispatch` | Invalid headers fail before the mock channel receives work. | Live Tailscale binding and tailnet permissions. |
 | `mcp_handshake_and_restricted_tools` | HTTP initialization, notification acknowledgement and refusal of a PowerShell call. | Real Hermes negotiation and client reconnects. |
-| `preserves_ax_refs_and_png_on_one_stdio_connection` | The mock peer receives the AX reference, the extra tool is filtered and a synthetic image payload reaches the HTTP result. | Actual screenshot quality, UI Automation support and reference validity. |
+| Native GUI tests | Synthetic PNG, monitor bounds, request parsing and AX discovery | Live capture, focus changes and input delivery |
 | `rejects_mismatched_response_ids` | An unexpected child response ID fails the exchange. | Child termination and port reuse after failure. |
 
 For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the duplex stream when the child reply matters. Specify the expected message sequence, assert the returned value and check whether disallowed input reached the peer. [Protocol behavior](architecture.md#protocol-behavior) distinguishes an HTTP rejection from a JSON-RPC error.
@@ -46,9 +48,9 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 ## Live check on an authorized test PC
 
 1. Confirm the target PC and use a disposable, unlocked desktop. Close sensitive windows. Follow the [installation steps](../README.md#prepare-the-target-pc). Start only one executable.
-2. Confirm Settings shows the Tailscale URL. In Hermes, check that tool discovery returns AX and GUI. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
+2. Confirm Settings shows the Tailscale URL. In Hermes, check that tool discovery returns AX, system_info, screenshot, mouse and keyboard. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
 3. Ask for AX with `{"mode":"apps"}`. Observe a disposable window using its returned reference. Do not reuse a reference from another run.
-4. If screen capture is authorized, request GUI with `{"actions":[{"type":"screenshot"}]}`. Verify the image reaches the client and use a region inside that frame for zoom. Do not store the screenshot in the repo.
+4. With authorization, list monitors and request each individually. Verify image dimensions and selected monitor before trying a disposable target.
 5. If input testing is authorized, use a blank unsaved editor. Type a short test string once and verify what appeared. Stop if the foreground window changes.
 6. Press Escape and verify that the endpoint stops accepting requests. Restart and confirm fresh discovery. Verify that closing the window leaves the tray app running and Quit exits it.
 
@@ -61,7 +63,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 | HTTP 401 | Check that Hermes uses this PC's bearer token. Never paste the value into an issue. |
 | HTTP 403 | Compare Host with the exact Tailscale IP and port. Browser requests carrying Origin are rejected. |
 | Busy or lost reply | Check the desktop before retrying. A previous request could have sent input. |
-| Zoom fails after a layout change | Request a new screenshot before choosing coordinates. |
+| Wrong display or stale target | List monitors and take a new screenshot. |
 
 ## Release handoff
 

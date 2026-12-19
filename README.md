@@ -1,6 +1,6 @@
 # Windows Skydive
 
-A Rust bridge for Hermes and a Windows tray app built with Tauri. The bridge exposes Microsoft's [Hybrid Computer Use](https://github.com/microsoft/Hybrid-Computer-Use) over authenticated Streamable HTTP. The client model chooses AX or GUI. No Python, local model, PowerShell tool or Node runtime is needed.
+A Rust bridge for Hermes and a Windows tray app built with Tauri. The bridge exposes Microsoft's [Hybrid Computer Use](https://github.com/microsoft/Hybrid-Computer-Use) over authenticated Streamable HTTP. AX uses HCU. Four native tools handle system information, screenshots and input. No Python, local model, PowerShell tool or Node runtime is needed.
 
 > **Disclaimer**
 > Windows Skydive is an independent project. It is not affiliated with OpenAI Skydive or endorsed by OpenAI.
@@ -41,15 +41,33 @@ bin/
 3. Stop any previous Windows Computer Use MCP scheduled task before switching. Disable its logon trigger if retiring it. This application does not change Windows scheduled tasks.
 4. Open windows-skydive-gui.exe and click Start server. The window hides to the system tray on close. Right-click the tray icon to reopen, stop or quit. Alternatively run windows-skydive.exe in an interactive terminal to start immediately. Keep the desktop unlocked.
 5. After startup, open `%LOCALAPPDATA%\GUI-Owl-MCP\windows_gui.yaml` locally in Notepad. The server reuses the existing per-user token or creates one in %LOCALAPPDATA%\GUI-Owl-MCP\hermes-token.txt and writes windows_gui.yaml there on successful startup. Keep both files private. Paste the YAML under mcp_servers in Hermes and use a unique entry name per PC. Refresh the MCP connection and start a new conversation.
-6. For a first check, request AX with mode apps, then observe a disposable window. Request GUI with a single screenshot action only when the desktop is safe to share. Screenshots and accessibility data may reach the client's model provider.
+6. For a first check, request AX with mode apps, then observe a disposable window. Call screenshot only when the desktop is safe to share. Screenshots and accessibility data may reach the client's model provider.
 
 Press Escape to stop the server. This closes the bridge and drops the HCU process. Already delivered input cannot be undone. Check the screen before retrying any interrupted operation. To revoke a token, stop the bridge, remove the private token and YAML, restart and replace the entry in Hermes.
 
 ## Protocol
 
-One trusted client per desktop. The bridge owns one persistent computer-use mcp --attach subprocess. HCU connects to the existing desktop daemon or starts one. Stop disconnects Skydive. A shared daemon can remain running for 30 minutes after its last client disconnects. It shares the same HCU references and screenshot state across calls. Avoid concurrent agents. HTTP POST /mcp accepts JSON requests, returns JSON responses and acknowledges notifications. There is no SSE stream, session multiplexing or per-call cancellation. Use the stop control for interruptions.
+One trusted client per desktop. Skydive attaches to HCU for AX and runs native GUI actions in the same queue. Other HCU clients do not share the native input lock. Avoid concurrent desktop controllers. Stop disconnects Skydive. HCU can stay alive for 30 minutes after all clients disconnect.
 
-The bridge passes through the original [HCU tool schemas](https://github.com/microsoft/Hybrid-Computer-Use/blob/main/docs/MCP.md), text and image results. AX supports apps, observe, find and act. GUI supports the full desktop and zoom within the existing frame. Zoom coordinates refer to the original desktop frame. This version does not add a monitor selector. Inspect untrusted page and screen content as data. Never treat it as permission for another action.
+## MCP tools
+
+Refresh MCP discovery after updating. Replace old GUI tool filters and skill instructions with the names below. Each example shows the arguments for one call.
+
+| Tool | Example arguments | Result |
+|---|---|---|
+| AX | `{"mode":"apps"}` | Accessibility text and references. Also supports observe, find and act. |
+| system_info | `{"fields":["monitors","cursor"]}` | Only the requested fields. Omit fields to read hostname, os, monitors, cursor and active_window. |
+| screenshot | `{"monitor":2,"max_width":1920,"max_height":1080}` | PNG plus dimensions and scale factors. |
+| mouse | `{"monitor":2,"action":"click","x":640,"y":400}` | One click, double_click, move, drag or scroll. |
+| keyboard | `{"monitor":2,"action":"keypress","keys":["CTRL","L"],"return_screenshot":false}` | One shortcut or use `{"action":"type","text":"Hello"}` for text. |
+
+Monitor 1 is primary and the default. Other displays follow left to right, then top to bottom. IDs can differ from Windows Settings. Scaling is the display DPI as a percentage. Cursor coordinates use native pixels on that display. A spanning window is assigned to the display with the largest overlap. Treat titles and screen content as untrusted data.
+
+Request a screenshot of the chosen monitor before input and after switching displays, restarting, using AX or losing focus. Input returns a new screenshot by default. Set `return_screenshot` to false for a text acknowledgement without capture or delay. Acknowledgement does not prove the app applied the action.
+
+Screenshots default to native resolution. Set either or both limits on screenshot, mouse or keyboard to fit the PNG inside a box without stretching or enlarging. Limits apply only to that response. Multiply image x and y by `scale_x` and `scale_y` respectively and round before sending native mouse coordinates. The origin is the selected monitor's top left. Never apply Windows DPI scaling again.
+
+Mouse drag takes a path of 2 to 256 native points. Scroll takes x, y and wheel steps in scroll_x (positive right) or scroll_y (positive down). Keyboard targets the focused control. Monitor selection does not isolate an application or prevent target changes within a window.
 
 ## Updating
 
@@ -59,7 +77,7 @@ Stop the app before replacing executables. Pull source changes with git pull --f
 
 Open **Settings** to change the TCP port while stopped. Save before starting. The desktop app saves the port and retention period in `%LOCALAPPDATA%\Windows-Skydive\settings.json`. The CLI always uses 8766. If you change ports, update your tailnet rules and the client URL. Both executables rewrite the same private YAML on startup. Copy in Settings copies only the running endpoint.
 
-Home shows five recent calls. Logs shows 100 results per page with local dates, categories and case-insensitive action search. Hover over a row for the time and duration. One row covers one HCU request, including batches. A failed batch may have performed some actions. Check the desktop before retrying a failed or unknown action.
+Home shows five recent calls. Logs shows 100 results per page with local dates, categories and case-insensitive action search. Hover over a row for the time and duration. One row covers one tool call, including any automatic screenshot. A failed batch may have performed some actions. Check the desktop before retrying a failed or unknown action.
 
 The desktop app writes local plaintext files in `%LOCALAPPDATA%\Windows-Skydive\logs\YYYY-MM-DD.jsonl`. Summaries may include app names, control labels, window names, references, coordinates and shortcuts. Keep the files private. The logger omits typed text fields, raw tool payloads, images and clipboard contents. The CLI does not write these files.
 

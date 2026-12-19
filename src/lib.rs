@@ -1,6 +1,8 @@
 //! Both the tray app and CLI run this bridge. Start at run_with_runtime for startup.
 //! For a single Hermes request, follow authorize -> handle -> exchange.
 
+mod gui;
+
 use anyhow::{Context, Result, bail, ensure};
 use axum::{
     Json, Router,
@@ -140,8 +142,12 @@ async fn handle(State(s): State<Bridge>, Json(q): Json<Value>) -> Response {
         }
         "ping" => return reply(json!({})),
         "tools/list" => {}
-        "tools/call" if matches!(q["params"]["name"].as_str(), Some("AX" | "GUI")) => {}
-        "tools/call" => return error(-32602, "Only AX and GUI are available"),
+        "tools/call"
+            if matches!(
+                q["params"]["name"].as_str(),
+                Some("AX" | "system_info" | "screenshot" | "mouse" | "keyboard")
+            ) => {}
+        "tools/call" => return error(-32602, "Unknown Skydive tool"),
         _ => return error(-32601, "Unsupported method"),
     }
 
@@ -171,6 +177,26 @@ async fn send(w: &mut (impl AsyncWrite + Unpin), q: &Value) -> Result<()> {
     Ok(())
 }
 
+// AX schemas can repeat observe in multiple mode branches.
+fn text_only_ax(schema: &mut Value) {
+    match schema {
+        Value::Array(items) => items.iter_mut().for_each(text_only_ax),
+        Value::Object(fields) => {
+            if let Some(observe) = fields.get_mut("observe").and_then(Value::as_object_mut) {
+                if let Some(values) = observe.get_mut("enum").and_then(Value::as_array_mut) {
+                    values.retain(|v| v != "full" && v != "screenshot");
+                }
+                observe.insert(
+                    "description".into(),
+                    json!("Text evidence only. Use screenshot for one monitor."),
+                );
+            }
+            fields.values_mut().for_each(text_only_ax);
+        }
+        _ => {}
+    }
+}
+
 async fn exchange(
     r: &mut (impl AsyncBufRead + Unpin),
     w: &mut (impl AsyncWrite + Unpin),
@@ -197,13 +223,12 @@ async fn exchange(
                 .as_array_mut()
                 .context("Missing tools")?;
             // Keep discovery consistent with the tool names accepted by handle.
-            tools.retain(|v| matches!(v["name"].as_str(), Some("AX" | "GUI")));
-            ensure!(
-                ["AX", "GUI"]
-                    .iter()
-                    .all(|n| tools.iter().any(|v| v["name"] == *n)),
-                "HCU must expose AX and GUI"
-            );
+            tools.retain(|v| v["name"] == "AX");
+            ensure!(tools.len() == 1, "HCU must expose AX");
+            if let Some(schema) = tools[0].get_mut("inputSchema") {
+                text_only_ax(schema);
+            }
+            tools.extend(gui::tools());
         }
         return Ok(response);
     }
@@ -384,6 +409,7 @@ pub async fn serve_desktop(
     // One loop owns both pipes. Finish each call before sending another so a click
     // or keystroke cannot overtake the observation that preceded it.
     let desktop = async {
+        let mut frame = None;
         while let Some((q, reply)) = rx.recv().await {
             // Skip abandoned requests before sending them. Once sent, an action may
             // have reached Windows even if the HTTP client disconnects.
@@ -394,10 +420,32 @@ pub async fn serve_desktop(
             let mut pending = PendingCall((q["method"] == "tools/call").then_some(
                 |response: Option<&Value>| record(&q["params"], response, start.elapsed()),
             ));
-            let r = timeout(Duration::from_secs(105), exchange(&mut r, &mut w, &q))
-                .await
-                .context("HCU timeout. Check desktop before retrying")
-                .and_then(|result| result);
+            let r = if q["method"] == "tools/call" && q["params"]["name"] != "AX" {
+                Ok(gui::call(&q, &mut frame).await)
+            } else {
+                let mut q = q.clone();
+                if q["method"] == "tools/call" {
+                    frame = None;
+                    // Only native GUI may supply screenshots. AX stays text-only.
+                    let observe = &q["params"]["arguments"]["observe"];
+                    if observe == "full" || observe == "screenshot" {
+                        q["params"]["arguments"]["observe"] = json!("tree");
+                    }
+                }
+                timeout(Duration::from_secs(105), exchange(&mut r, &mut w, &q))
+                    .await
+                    .context("HCU timeout. Check desktop before retrying")
+                    .and_then(|result| result)
+                    .map(|mut response| {
+                        if let Some(blocks) = response
+                            .pointer_mut("/result/content")
+                            .and_then(Value::as_array_mut)
+                        {
+                            blocks.retain(|b| b["type"] != "image");
+                        }
+                        response
+                    })
+            };
             if let Some(finish) = pending.0.take() {
                 finish(r.as_ref().ok());
             }

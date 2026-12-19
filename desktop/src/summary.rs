@@ -32,7 +32,8 @@ fn shortcut(a: &Value) -> String {
 fn action(a: &Value) -> String {
     let pos = point(a).map(|p| format!(" · {p}")).unwrap_or_default();
     let mut label = match a["type"].as_str().unwrap_or_default() {
-        "screenshot" => "Screenshot · Full desktop".into(),
+        "screenshot" => "Screenshot".into(),
+        "monitors" => "List monitors".into(),
         "zoom" => match a["region"].as_array().map(Vec::as_slice) {
             Some([x, y, r, b]) if [x, y, r, b].iter().all(|v| v.is_i64()) => {
                 format!("Zoom · ({x}, {y}) → ({r}, {b})")
@@ -102,8 +103,23 @@ fn with_ref(mut label: String, a: &Value) -> String {
 
 pub fn describe(params: &Value) -> (&'static str, String) {
     let args = &params["arguments"];
-    let ax = params["name"] == "AX";
-    if ax {
+    let monitor = args["monitor"].as_u64().unwrap_or(1);
+    match params["name"].as_str() {
+        Some("system_info") => return ("System", "Read system info".into()),
+        Some("screenshot") => return ("Capture", format!("Monitor {monitor} · Screenshot")),
+        Some("mouse" | "keyboard") => {
+            // Map only known action fields. Never copy arbitrary input text to history.
+            let mut a = serde_json::json!({"type":args["action"]});
+            for key in ["x", "y", "button", "keys", "path", "scroll_x", "scroll_y"] {
+                if let Some(v) = args.get(key) {
+                    a[key] = v.clone();
+                }
+            }
+            return ("Input", format!("Monitor {monitor} · {}", action(&a)));
+        }
+        _ => {}
+    }
+    {
         match args["mode"].as_str() {
             Some("apps") => return ("AX", "List applications".into()),
             Some("observe") => return ("AX", with_ref("Observe window".into(), args)),
@@ -121,17 +137,6 @@ pub fn describe(params: &Value) -> (&'static str, String) {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let kind = if ax {
-        "AX"
-    } else if !actions.is_empty()
-        && actions
-            .iter()
-            .all(|a| a["type"] == "zoom" || a["type"] == "screenshot")
-    {
-        "Capture"
-    } else {
-        "Input"
-    };
     let mut title = actions
         .iter()
         .take(6)
@@ -144,7 +149,7 @@ pub fn describe(params: &Value) -> (&'static str, String) {
     if title.is_empty() {
         title = "Desktop request".into()
     }
-    (kind, with_ref(title, args))
+    ("AX", with_ref(title, args))
 }
 
 pub fn record(log: &Log, params: &Value, reply: Option<&Value>, elapsed: Duration) {
@@ -162,12 +167,18 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
-    fn region_and_drag() {
+    fn native_tools_and_drag() {
         assert_eq!(
-            describe(
-                &json!({"name":"GUI","arguments":{"actions":[{"type":"zoom","region":[600,60,680,100]}]}})
-            ),
-            ("Capture", "Zoom · (600, 60) → (680, 100)".into())
+            describe(&json!({"name":"screenshot","arguments":{"monitor":2}})),
+            ("Capture", "Monitor 2 · Screenshot".into())
+        );
+        assert_eq!(
+            describe(&json!({"name":"system_info"})),
+            ("System", "Read system info".into())
+        );
+        assert_eq!(
+            describe(&json!({"name":"mouse","arguments":{"action":"click","x":10,"y":20}})).0,
+            "Input"
         );
         assert_eq!(
             action(&json!({"type":"drag","path":[{"x":5,"y":6},{"x":21,"y":32}]})),
