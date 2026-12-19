@@ -14,6 +14,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -26,9 +28,25 @@ jobs:
       - name: Prepare EXE
         run: Copy-Item target/release/windows-skydive-gui.exe Windows-Skydive.exe
 
-      - name: Create GitHub release
+      - name: Write changelog from commit titles
+        shell: pwsh
+        run: |
+          $previous = git tag --merged HEAD --sort=-version:refname --list 'v*' |
+            Where-Object { $_ -ne $env:GITHUB_REF_NAME } | Select-Object -First 1
+          if ($LASTEXITCODE) { throw "Cannot read release tags" }
+          $range = if ($previous) { "$previous..HEAD" } else { "HEAD" }
+          $changes = git log --no-merges --format="- %s (%h)" $range
+          if ($LASTEXITCODE) { throw "Cannot read release commits" }
+          $notes = @("## What's changed", "") + $changes
+          if ($previous) {
+            $notes += "", "[Full changelog]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/compare/$previous...$env:GITHUB_REF_NAME)"
+          }
+          $notes | Set-Content release-notes.md -Encoding utf8
+
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
+          draft: false
           files: Windows-Skydive.exe
-          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body_path: release-notes.md
