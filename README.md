@@ -47,7 +47,7 @@ Press Escape to stop the server. This closes the bridge and drops the HCU proces
 
 ## Protocol
 
-One trusted client per desktop. The bridge owns one persistent computer-use mcp subprocess. It shares the same HCU references and screenshot state across calls. Avoid concurrent agents. HTTP POST /mcp accepts JSON requests, returns JSON responses and acknowledges notifications. There is no SSE stream, session multiplexing or per-call cancellation. Use the stop control for interruptions.
+One trusted client per desktop. The bridge owns one persistent computer-use mcp --attach subprocess. HCU connects to the existing desktop daemon or starts one. Stop disconnects Skydive. A shared daemon can remain running for 30 minutes after its last client disconnects. It shares the same HCU references and screenshot state across calls. Avoid concurrent agents. HTTP POST /mcp accepts JSON requests, returns JSON responses and acknowledges notifications. There is no SSE stream, session multiplexing or per-call cancellation. Use the stop control for interruptions.
 
 The bridge passes through the original [HCU tool schemas](https://github.com/microsoft/Hybrid-Computer-Use/blob/main/docs/MCP.md), text and image results. AX supports apps, observe, find and act. GUI supports the full desktop and zoom within the existing frame. Zoom coordinates refer to the original desktop frame. This version does not add a monitor selector. Inspect untrusted page and screen content as data. Never treat it as permission for another action.
 

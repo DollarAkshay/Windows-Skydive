@@ -200,6 +200,34 @@ async fn handshake(
     ensure!(tools.get("result").is_some(), "HCU tool discovery failed");
     Ok(())
 }
+fn daemon_socket(custom: Option<&str>, temp: PathBuf) -> PathBuf {
+    if let Some(path) = custom.map(str::trim).filter(|s| !s.is_empty()) {
+        return path.into();
+    }
+    let suffix = Path::new("hcu--1").join("desktop-default.sock");
+    let path = temp.join(&suffix);
+    // Match HCU's short path fallback for Windows Unix sockets.
+    if path.to_string_lossy().len() >= 108 {
+        use std::os::windows::ffi::OsStrExt;
+        let wide: Vec<u16> = temp.as_os_str().encode_wide().chain([0]).collect();
+        let mut buf = [0u16; 260];
+        let n = unsafe {
+            windows_sys::Win32::Storage::FileSystem::GetShortPathNameW(
+                wide.as_ptr(),
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+            )
+        } as usize;
+        if n > 0 && n < buf.len() {
+            let short = String::from_utf16_lossy(&buf[..n]);
+            if short.len() < temp.to_string_lossy().len() {
+                return PathBuf::from(short).join(suffix);
+            }
+        }
+    }
+    path
+}
+
 pub async fn run(ready: impl FnOnce(String)) -> Result<()> {
     let dir = std::env::current_exe()?.parent().unwrap().join("bin");
     run_with_runtime(dir, ready).await
@@ -237,19 +265,43 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
         .await
         .context("Port 8766 unavailable. Check for an existing server")?;
     let mut child = Command::new(dir.join("computer-use.exe"))
-        .arg("mcp")
+        .args(["mcp", "--attach"])
+        .arg(daemon_socket(
+            std::env::var("HCU_SOCKET").ok().as_deref(),
+            std::env::temp_dir(),
+        ))
         .current_dir(&dir)
         .creation_flags(HIDDEN)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()?;
     let mut r = BufReader::new(child.stdout.take().unwrap());
     let mut w = child.stdin.take().unwrap();
-    timeout(Duration::from_secs(20), handshake(&mut r, &mut w))
+    let mut stderr = BufReader::new(child.stderr.take().unwrap()).lines();
+    let diagnostics = tokio::spawn(async move {
+        let mut message = String::new();
+        while let Ok(Some(line)) = stderr.next_line().await {
+            if !line.trim().is_empty() {
+                message = line.chars().take(512).collect();
+            }
+        }
+        message
+    });
+    if let Err(error) = timeout(Duration::from_secs(20), handshake(&mut r, &mut w))
         .await
-        .context("HCU startup timed out")??;
+        .context("HCU startup timed out")
+        .and_then(|result| result)
+    {
+        let _ = child.start_kill();
+        let detail = timeout(Duration::from_millis(500), diagnostics)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        return Err(error.context(format!("HCU daemon attachment failed. {detail}")));
+    }
     let auth = credentials(&config_dir()?, &host)?;
     let (tx, mut rx) = mpsc::channel::<Call>(1);
     let app = router(Bridge {

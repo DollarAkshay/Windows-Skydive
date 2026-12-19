@@ -3,6 +3,19 @@ use axum::body::{Body, to_bytes};
 use tokio::io::duplex;
 use tower::ServiceExt;
 
+#[test]
+fn daemon_path_matches_hcu() {
+    let temp = PathBuf::from(r"C:\Temp Space");
+    assert_eq!(
+        daemon_socket(Some("   "), temp.clone()),
+        PathBuf::from(r"C:\Temp Space\hcu--1\desktop-default.sock")
+    );
+    assert_eq!(
+        daemon_socket(Some(r" D:\custom.sock "), temp),
+        PathBuf::from(r"D:\custom.sock")
+    );
+}
+
 fn request(payload: Value) -> Request {
     Request::builder()
         .method("POST")
