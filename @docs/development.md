@@ -38,6 +38,9 @@ cargo test --locked --lib preserves_ax_refs_and_png_on_one_stdio_connection
 
 | Test in [src/tests.rs](../src/tests.rs) | Evidence | Remaining gap |
 | --- | --- | --- |
+| `wildcard_checks_the_connection_destination` | A simulated TCP destination requires a matching Host. | Live wildcard listener. |
+| `resolves_saved_adapter_after_dhcp_change` | Synthetic adapters cover IP changes, unavailable IDs and legacy Tailscale selection. | Windows adapter discovery and live DHCP changes. |
+| `local_network_requires_the_exact_loopback_host` | Local mode selects loopback and the in-memory router rejects a Tailscale Host. | Live local HTTP and client connection. |
 | `rejects_invalid_credentials_hosts_and_origins_before_dispatch` | Invalid headers fail before the mock channel receives work. | Live Tailscale binding and tailnet permissions. |
 | `mcp_handshake_and_restricted_tools` | HTTP initialization, notification acknowledgement and refusal of a PowerShell call. | Real Hermes negotiation and client reconnects. |
 | Native GUI tests | Synthetic PNG, monitor bounds, request parsing and AX discovery | Live capture, focus changes and input delivery |
@@ -48,7 +51,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 ## Live check on an authorized test PC
 
 1. Confirm the target PC and use a disposable, unlocked desktop. Close sensitive windows. Follow the [installation steps](../README.md#prepare-the-target-pc). Start only one executable.
-2. Confirm Settings shows the Tailscale URL. In Hermes, check that tool discovery returns AX, system_info, screenshot, mouse and keyboard. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
+2. Confirm Settings shows the selected adapter or loopback URL. In Hermes, check that tool discovery returns AX, system_info, screenshot, mouse and keyboard. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
 3. Ask for AX with `{"mode":"apps"}`. Observe a disposable window using its returned reference. Do not reuse a reference from another run.
 4. With authorization, list monitors and request each individually. Verify image dimensions and selected monitor before trying a disposable target.
 5. If input testing is authorized, use a blank unsaved editor. Type a short test string once and verify what appeared. Stop if the foreground window changes.
@@ -61,7 +64,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 | Missing HCU file | Look beside the executable, including under `target\debug` for a debug build. |
 | Port unavailable | Check for an old scheduled task or another running instance. |
 | HTTP 401 | Check that Hermes uses this PC's bearer token. Never paste the value into an issue. |
-| HTTP 403 | Compare Host with the exact Tailscale IP and port. Browser requests carrying Origin are rejected. |
+| HTTP 403 | Compare Host with the exact listening IP and port. Browser requests carrying Origin are rejected. |
 | Busy or lost reply | Check the desktop before retrying. A previous request could have sent input. |
 | Wrong display or stale target | List monitors and take a new screenshot. |
 

@@ -10,7 +10,7 @@ Pick the section for the behavior you want to change. Each section names the sou
 
 | Input or change | What else depends on it | How to check |
 | --- | --- | --- |
-| Tailscale IP or port | The listener, exact HTTP Host, URL shown in the tray, generated YAML and the operator's tailnet policy | Compare the values produced from the same host. Update the mock Host in [src/tests.rs](../src/tests.rs) and [setup instructions](../README.md#prepare-the-target-pc) when changing the default. |
+| Network or port | [network.rs](../src/network.rs) resolves the adapter ID for the listener, exact HTTP Host, tray URL and generated YAML | Compare the values produced from the same host. Update the mock Host in [src/tests.rs](../src/tests.rs) and [setup instructions](../README.md#prepare-the-target-pc) when changing the default. |
 | HTTP path | The route in `router`, URL in `credentials`, URL passed to `ready` and mock request URI | Exercise the new path with the in-memory router. Verify the generated endpoint and displayed endpoint agree. |
 | Token or settings location | Both executables reuse the same files. The README links the private YAML. Desktop preferences are separate. | Test with synthetic credentials in an isolated directory. Check first creation, reuse, rejection of malformed input and preservation of the old token during an upgrade. |
 | Host, Origin or bearer policy | Any accepted request can reach the real desktop. Browser and native HTTP clients send different headers. | Run `rejects_invalid_credentials_hosts_and_origins_before_dispatch`. Add the new rejection case and assert nothing reached the mock desktop. |
@@ -35,7 +35,7 @@ Test negative origins, bounds, PNG dimensions and discovery in Rust. Live monito
 | Input | Current behavior | Change risk |
 | --- | --- | --- |
 | `control` | JS polls every 900 ms and reads phase, endpoint, uptime, settings and log revision. Start and Stop use phase. | Keep the JS phase names in sync with Rust. Check Start, cancellation, bind failure and Stop. |
-| `save` | Rust validates the port and retention. The GUI passes the port to `serve_desktop`. | Check the endpoint, Host and YAML match. Keep CLI defaults unchanged. |
+| `save` | Dropdowns save on selection. Text and number fields save on change when focus leaves the field or Enter is pressed. The UI shows a toast after Rust saves the settings. Rust validates the port and retention. The GUI passes the network and port to `serve_desktop`. | Check the endpoint, Host and YAML match. Check localhost defaults, older Tailscale settings and custom addresses in the single-select dropdown. |
 | `history`, `clear_logs`, `open_logs` | [activity.rs](../desktop/src/activity.rs) owns daily files. [summary.rs](../desktop/src/summary.rs) describes requests. | Check redaction, pagination, outcome handling and retention using synthetic data. |
 | Window close or tray menu | Closing hides the window. The tray can reopen it, stop the server or quit the app. | Verify reopening preserves server state and Quit releases the port. |
 

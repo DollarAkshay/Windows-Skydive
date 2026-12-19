@@ -15,10 +15,22 @@ use std::{
 };
 use tauri::{Manager, State, menu::MenuBuilder, tray::TrayIconBuilder};
 use tokio::sync::oneshot;
+use windows_skydive::network;
+
+fn legacy_network() -> String {
+    "tailscale".into()
+}
+
+#[tauri::command]
+fn adapters() -> Result<Vec<network::Adapter>, String> {
+    network::adapters().map_err(|e| e.to_string())
+}
 use windows_skydive::indicators::ToastSettings;
 
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Settings {
+    #[serde(default = "legacy_network")]
+    network: String,
     port: u16,
     retention: u16,
     #[serde(flatten)]
@@ -63,7 +75,7 @@ fn runtime() -> std::io::Result<PathBuf> {
     Ok(std::env::current_exe()?.parent().unwrap().join("bin"))
 }
 
-async fn run(state: Control, port: u16, log: Log) -> Result<(), String> {
+async fn run(state: Control, port: u16, network: String, log: Log) -> Result<(), String> {
     #[cfg(feature = "portable")]
     let dir = portable::prepare();
     #[cfg(not(feature = "portable"))]
@@ -86,6 +98,7 @@ async fn run(state: Control, port: u16, log: Log) -> Result<(), String> {
     match windows_skydive::serve_desktop(
         dir,
         port,
+        network,
         ready,
         |p, r, t| summary::record(&log, p, r, t),
         || state.lock().unwrap().settings.toast,
@@ -102,8 +115,8 @@ async fn run(state: Control, port: u16, log: Log) -> Result<(), String> {
                 format!(
                     "Port {port} unavailable. Stop the other server or change the port in Settings."
                 )
-            } else if message.contains("Tailscale") {
-                "Check that Tailscale is installed and connected.".into()
+            } else if message.starts_with("Network adapter") || message.starts_with("Custom ") {
+                message
             } else if message.starts_with("Missing ") {
                 "HCU runtime files are missing. Check the installation.".into()
             } else if message.starts_with("HCU timeout") {
@@ -156,13 +169,14 @@ fn control(
             server.phase = "Starting";
             server.error.clear();
             let port = server.settings.port;
+            let network = server.settings.network.clone();
             let shared = state.inner().clone();
             let log = server.log.clone();
             tauri::async_runtime::spawn(async move {
                 let result = tokio::select! {
                     biased;
                     _=rx=>Ok(()),
-                    res=run(shared.clone(),port,log.clone())=>res,
+                    res=run(shared.clone(),port,network,log.clone())=>res,
                 };
                 let mut server = shared.lock().unwrap();
                 server.stop = None;
@@ -185,16 +199,21 @@ fn control(
             let next = settings
                 .filter(Settings::valid)
                 .ok_or("Invalid port, toast size, duration or retention period.")?;
-            if server.active() && next.port != server.settings.port {
-                return Err("Stop the server before changing the port.".into());
+            if let Some(host) = next.network.strip_prefix("custom:") {
+                network::validate_custom(host).map_err(|e| e.to_string())?;
+            }
+            if server.active()
+                && (next.port != server.settings.port || next.network != server.settings.network)
+            {
+                return Err("Stop the server before changing the network or port.".into());
             }
             let tmp = server.path.with_extension("tmp");
             fs::create_dir_all(server.path.parent().unwrap())
                 .and_then(|_| fs::write(&tmp, serde_json::to_vec(&next)?))
                 .and_then(|_| fs::rename(tmp, &server.path))
                 .map_err(|_| "Cannot save settings.")?;
-            server.settings = next;
             server.log.retain(next.retention);
+            server.settings = next;
         }
         "stop" => server.stop(),
         "status" | "start" => {}
@@ -247,6 +266,7 @@ fn main() {
             .ok()
             .filter(Settings::valid),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Settings {
+            network: "local".into(),
             port: windows_skydive::PORT,
             retention: 30,
             toast: ToastSettings::default(),
@@ -256,6 +276,7 @@ fn main() {
     .unwrap_or_else(|| {
         error = "Cannot read settings. Review defaults in Settings.".into();
         Settings {
+            network: "local".into(),
             port: windows_skydive::PORT,
             retention: 30,
             toast: ToastSettings::default(),
@@ -278,6 +299,7 @@ fn main() {
     }
 
     let server = Server {
+        log: Log::new(data_dir().join("logs"), settings.retention),
         settings,
         path,
         phase: if error.is_empty() { "Stopped" } else { "Error" },
@@ -285,11 +307,11 @@ fn main() {
         started: None,
         endpoint: None,
         stop: None,
-        log: Log::new(data_dir().join("logs"), settings.retention),
     };
     tauri::Builder::default()
         .manage(Control::new(Mutex::new(server)))
         .invoke_handler(tauri::generate_handler![
+            adapters,
             control,
             history,
             clear_logs,
@@ -349,6 +371,7 @@ fn settings_limits() {
     ] {
         assert_eq!(
             Settings {
+                network: "local".into(),
                 port,
                 retention,
                 toast: ToastSettings::default()
@@ -359,10 +382,20 @@ fn settings_limits() {
     }
 }
 
+#[test]
+fn saved_network_round_trip() {
+    for id in ["local", "tailscale", "{adapter-id}", "custom:localhost"] {
+        let settings: Settings =
+            serde_json::from_value(json!({"port":8766,"retention":30,"network":id})).unwrap();
+        assert_eq!(serde_json::to_value(settings).unwrap()["network"], id);
+    }
+}
+
 // Older settings files have no corner preference.
 #[test]
 fn default_toast_corner() {
     let settings: Settings = serde_json::from_value(json!({"port":8766,"retention":30})).unwrap();
+    assert!(settings.network == "tailscale");
     assert_eq!(
         settings.toast.toast_corner,
         windows_skydive::indicators::Corner::BottomLeft

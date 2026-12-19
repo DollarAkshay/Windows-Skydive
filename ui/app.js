@@ -88,9 +88,48 @@ function reset() {
   load();
 }
 
+function selectedNetwork() {
+  return $('network').value === 'custom' ? 'custom:' + $('customAddress').value.trim() : $('network').value;
+}
+
+async function loadAdapters() {
+  const select = $('network');
+  try {
+    const adapters = await invoke('adapters');
+    const saved = dirty ? selectedNetwork() : serverState?.settings.network ?? 'local';
+    select.replaceChildren(new Option('This PC only · 127.0.0.1', 'local'));
+    for (const adapter of adapters) {
+      select.add(new Option(adapter.name + ' · ' + adapter.ip, adapter.id));
+    }
+    select.add(new Option('Custom...', 'custom'));
+    select.dataset.tailscale = adapters.find(a => a.tailscale)?.id ?? '';
+    selectNetwork(saved);
+  } catch (error) {
+    notice(error);
+  }
+}
+
+function selectNetwork(saved) {
+  const select = $('network');
+  if (saved.startsWith('custom:')) {
+    $('customAddress').value = saved.slice(7);
+    saved = 'custom';
+  }
+  const id = saved === 'tailscale' ? select.dataset.tailscale || saved : saved;
+  if (select.value !== id) {
+    select.value = id;
+    if (!select.value) {
+      const label = saved === 'tailscale' ? 'Tailscale' : 'Saved adapter';
+      select.add(new Option(label + ' (offline)', saved, false, true));
+    }
+  }
+  $('customRow').hidden = id !== 'custom';
+}
+
 function navigate(name) {
   hideToken();
   screen = name;
+  if (name === 'settings') loadAdapters();
   for (const b of document.querySelectorAll('.nav')) {
     const current = b.dataset.page === name;
     b.classList.toggle('active',current);
@@ -152,16 +191,17 @@ function render(s) {
   $('copy').disabled = $('copyToken').disabled = $('reveal').disabled = !running;
   if (!running) hideToken();
   $('warning').hidden = !s.logError;
-  $('port').disabled = active;
-  $('portNote').textContent = active ? 'Stop the server to change its port.' : 'Save changes before starting the server.';
+  $('customAddress').disabled = $('network').disabled = $('port').disabled = active;
+  $('portNote').textContent = active ? 'Stop the server to change the network or port.' : 'Changes save automatically.';
   if (!dirty) {
+    selectNetwork(s.settings.network);
     $('port').value = s.settings.port;
     $('retention').value = s.settings.retention;
     $('toastSize').value = s.settings.toast_size;
     $('toastMs').value = s.settings.toast_ms;
     $('toastCorner').value = s.settings.toast_corner ?? 'bottom_left';
   }
-  $('save').disabled = !dirty;
+
   serverState = s;
   if (revision !== s.revision || lastDay !== date()) {
     lastDay = date();
@@ -170,37 +210,85 @@ function render(s) {
   }
 }
 
-async function control(action,settings = null) {
+async function control(action,settings = null, edit = 0) {
   if (busy && action === 'status') return;
   const id = ++controlId;
   busy = true;
-  if (action !== 'status') { notice(); $('power').disabled = $('save').disabled = true; }
+  if (action !== 'status') { notice(); $('power').disabled = true; }
   try {
     const s = await invoke('control',{action,settings});
     if (id !== controlId) return;
-    if (action === 'save') { dirty = false; $('saved').textContent = 'Settings saved'; }
+    if (action === 'save' && edit === editId) {
+      dirty = false;
+      showToast('Settings saved');
+    }
     render(s);
   } catch (error) {
-    if (id === controlId) notice(error);
+    if (id === controlId) {
+      notice(error);
+      $('power').disabled = serverState?.phase === 'Stopping';
+    }
   } finally {
     if (id === controlId) busy = false;
   }
 }
 let controlId = 0;
-$('power').onclick = () => {
+let toastTimer, editId = 0, pendingSave = Promise.resolve();
+function showToast(message) {
+  clearTimeout(toastTimer);
+  $('saved').textContent = message;
+  $('saved').hidden = false;
+  toastTimer = setTimeout(() => $('saved').hidden = true, 1800);
+}
+
+$('power').onclick = async () => {
   const stop = ['Running','Starting'].includes(serverState.phase);
-  if (!stop && dirty) { navigate('settings'); notice('Save your settings before starting.'); return; }
+  await pendingSave;
+  if (!stop && dirty) {
+    navigate('settings');
+    saveSettings();
+    return;
+  }
   control(stop ? 'stop' : 'start');
 };
-$('port').oninput = $('retention').oninput = $('toastCorner').oninput = $('toastSize').oninput = $('toastMs').oninput = () => {
-  dirty = true;
-  $('saved').textContent = '';
-  $('save').disabled = false;
-};
-$('save').onclick = () => {
-  if ($('port').reportValidity() && $('retention').reportValidity())
-    control('save',{port:Number($('port').value),retention:Number($('retention').value),...toastSettings()});
-};
+
+function saveSettings() {
+  if (!dirty) return;
+  if (!$('port').checkValidity() || !$('retention').checkValidity()) {
+    notice('Enter a port from 1 to 65535 and a retention period from 1 to 3650 days.');
+    return;
+  }
+  const network = $('network').disabled ? serverState.settings.network : selectedNetwork();
+  const settings = {network,port:Number($('port').value),
+    retention:Number($('retention').value),...toastSettings()};
+  if (settings.network === 'custom:') {
+    notice('Enter an IPv4 address or hostname.');
+    return;
+  }
+  const edit = editId;
+  pendingSave = pendingSave.then(() => control('save', settings, edit));
+}
+
+for (const id of ['network','customAddress','port','retention','toastCorner','toastSize','toastMs']) {
+  const field = $(id);
+  field.oninput = () => {
+    dirty = true;
+    editId++;
+    notice();
+    $('saved').hidden = true;
+    $('customRow').hidden = $('network').value !== 'custom';
+  };
+  field.onchange = () => {
+    if (id === 'network' && selectedNetwork() === 'custom:') {
+      $('customAddress').focus();
+      return;
+    }
+    saveSettings();
+  };
+  field.onkeydown = event => {
+    if (event.key === 'Enter' && field.tagName === 'INPUT') field.blur();
+  };
+}
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(serverState.endpoint); $('copy').textContent = 'Copied'; }
   catch { $('copy').textContent = 'Unavailable'; }
@@ -259,7 +347,7 @@ $('delete').onclick = async () => {
     await invoke('clear_logs');
     $('recent').replaceChildren();
     $('entries').replaceChildren();
-    $('saved').textContent = 'Logs cleared';
+    showToast('Logs cleared');
   } catch (error) { notice(error); }
 };
 control('status');

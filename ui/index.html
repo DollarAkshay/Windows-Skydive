@@ -111,6 +111,20 @@
 <div class="panel config">
 <div class="spread">
 <div>
+<label for="network"><strong>Listen on</strong></label>
+</div>
+<select id="network" disabled>
+<option value="local">This PC only (127.0.0.1)</option>
+<option value="custom">Custom...</option>
+</select>
+</div>
+<div id="customRow" hidden>
+<label for="customAddress">IPv4 address or hostname</label>
+<input id="customAddress" type="text" maxlength="253" placeholder="192.168.1.105" autocomplete="off">
+</div>
+<div class="line"></div>
+<div class="spread">
+<div>
 <strong>Server port</strong>
 <p>TCP listening port.</p>
 </div>
@@ -133,7 +147,7 @@
 <button class="secondary" disabled id="copyToken" aria-label="Copy bearer token">Copy</button>
 </div>
 <p>Copy the token alone. For a custom header, use <b>Authorization: Bearer &lt;token&gt;</b>.</p>
-<p class="note" id="portNote">Stop the server to change its port.</p>
+<p class="note" id="portNote">Stop the server to change the network or port.</p>
 </div>
 <h3>Activity UI Settings</h3>
 <div class="panel config">
@@ -159,11 +173,11 @@
 <h3>Activity history</h3>
 <div class="panel config">
 <label class="spread">Days to keep (1–3650)<input id="retention" type="number" min="1" max="3650" required></label>
-<p>Daily files stay on this PC. They may include app and control names. Shortening retention removes older files on save.</p>
+<p>Daily files stay on this PC. They may include app and control names. Shortening retention removes older files when you finish editing.</p>
 <div class="tools"><button class="secondary" id="folder">Open logs folder</button><button class="secondary" id="clear">Clear logs</button></div>
 <div id="confirm" hidden>Delete all daily logs? <button class="secondary" id="delete">Delete</button> <button class="secondary" id="cancel">Cancel</button></div>
 </div>
-<div class="spread"><span id="saved" role="status"></span><button class="secondary" id="save" disabled>Save settings</button></div>
+
 </section>
 <footer>
 <span>
@@ -172,6 +186,7 @@
 </footer>
 </main>
 </div>
+<div id="saved" role="status" hidden></div>
 <script src="app.js">
 </script>
 </body>

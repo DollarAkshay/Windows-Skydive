@@ -7,6 +7,14 @@
   <img src="@docs/images/badges.svg" width="474" alt="Windows x64 · MCP over HTTP · Tailscale · Rust and Tauri">
 </p>
 <p align="center">
+  <a href="https://github.com/DollarAkshay/Windows-Skydive/actions"><img src="https://github.com/DollarAkshay/Windows-Skydive/workflows/Release%20Windows%20Skydive/badge.svg" alt="Release build status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-287754" alt="MIT license"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/DollarAkshay/Windows-Skydive/releases/latest/download/Windows-Skydive.exe"><img src="https://img.shields.io/badge/Download-latest_release-823acb?style=for-the-badge" alt="Download the latest portable Windows-Skydive.exe for Windows x64"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/DollarAkshay/Windows-Skydive/releases/latest">Release notes</a> ·
   <a href="#desktop-indicators">See it in action</a> ·
   <a href="#activity-logs">Activity logs</a> ·
   <a href="#prepare-the-target-pc">Setup</a> ·
@@ -14,7 +22,7 @@
   <a href="#build-on-windows-x64">Build</a>
 </p>
 
-Run Skydive on the PC you want to control. Connect an agent like Hermes over Tailscale, then ask it to open a folder, fill out a form or draw in Paint. You can follow along on the desktop and press **Esc** to stop the server.
+Run Skydive on the PC you want to control. Connect an agent like Hermes on the same PC, over a LAN or through a VPN, then ask it to open a folder, fill out a form or draw in Paint. You can follow along on the desktop and press **Esc** to stop the server.
 
 ## Desktop indicators
 
@@ -72,12 +80,27 @@ Retention defaults to 30 days. Older files are removed on launch, when retention
 
 ## Prepare the target PC
 
-You'll need **Windows x64**, **WebView2**, and **Tailscale**. Have a portable build ready or [build one from source](#build-on-windows-x64).
+You'll need **Windows x64** and **WebView2**. Have a portable build ready or [build one from source](#build-on-windows-x64).
 
 > [!WARNING]
-> Anyone who can reach the endpoint and has the bearer token can read and control the signed-in desktop. Restrict TCP port `8766` to your trusted client in your Tailscale policy. Screenshots and accessibility data may reach the client's model provider.
+> Anyone who can reach the endpoint and has the bearer token can read and control the signed-in desktop. Skydive uses plain HTTP. On a LAN, anyone who can intercept traffic could read the token and desktop data. Use an encrypted VPN or a trusted network and restrict the listening port to your client. Avoid exposing it directly to the internet. Screenshots and accessibility data may reach the client's model provider.
 
-1. **Start Skydive.** Sign in to Tailscale. Stop any previous computer-use server or scheduled task. Open the portable EXE, click **Start server**, and keep the desktop unlocked.
+1. **Start Skydive.** Stop any previous computer-use server or scheduled task. Open the portable EXE and keep the desktop unlocked. Choose a connection before clicking **Start server**.
+
+   - **Same PC** — In **Settings → Network → Listen on**, select **This PC only (127.0.0.1)**. The default URL is `http://127.0.0.1:8766/mcp`. Use the numeric address exactly. The separate CLI supports `windows-skydive.exe --local`.
+   - **Remote PC** — Select the connected Wi-Fi, Ethernet or VPN adapter in **Settings → Network → Listen on**. Reopen Settings to refresh the list. Skydive uses the first preferred IPv4 address on that adapter. If the address changes, restart the server and copy the new endpoint.
+
+   Settings save automatically. Press Enter or leave a text or number field to save it.
+
+   New installations and the CLI default to localhost. Existing desktop settings keep their network selection. Older settings without a network field keep Tailscale. If you never saved settings, select your adapter before starting.
+
+   - **Custom** - Choose **Custom...** and enter a local IPv4 address or hostname without a protocol or port. Set the port separately. The CLI equivalent is `windows-skydive.exe --listen 192.168.1.105`. Use `0.0.0.0` to listen on all IPv4 interfaces. In that mode the displayed URL and generated configuration use loopback. Remote clients replace `127.0.0.1` with the PC's reachable IPv4 address.
+
+   The CLI supports `windows-skydive.exe --list-adapters` to print IDs without starting the server. Pass the chosen ID in quotes with `windows-skydive.exe --adapter "{ID}"`.
+
+   For a same-PC HTTPS reverse proxy, bind Skydive to localhost. Forward the bearer header and set the upstream Host to the exact listening address and port, such as `127.0.0.1:8766`. Requests with Origin are rejected.
+
+   Stop the server before changing the network or port. After restarting, update the URL in your client.
 2. **Connect your MCP client.** In **Settings**, copy the connection endpoint and Bearer token. For Hermes, you can use the generated configuration instead. Open the following file locally in Notepad after startup. Paste its entry under `mcp_servers` in your Hermes configuration. Give each PC a unique entry name. Keep the file private.
 
    ```text

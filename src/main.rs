@@ -5,8 +5,24 @@ async fn main() -> anyhow::Result<()> {
     if windows_skydive::indicators::renderer_mode() {
         return Ok(());
     }
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let network = match args.as_slice() {
+        [] => "local".into(),
+        [flag] if flag == "--local" => "local".into(),
+        [flag] if flag == "--list-adapters" => {
+            for a in windows_skydive::network::adapters()? {
+                println!("{}  {}  {}", a.id, a.name, a.ip);
+            }
+            return Ok(());
+        }
+        [flag, id] if flag == "--adapter" => id.clone(),
+        [flag, address] if flag == "--listen" => format!("custom:{address}"),
+        _ => anyhow::bail!(
+            "Usage: windows-skydive [--local | --list-adapters | --adapter <ID> | --listen <IPv4-or-hostname>]"
+        ),
+    };
     tokio::select! {
-    r=windows_skydive::run(|url|println!("Listening at {url}. Press Escape to stop."))=>r,
+    r=windows_skydive::run(network, |url|println!("Listening at {url}. Press Escape to stop."))=>r,
     _=tokio::signal::ctrl_c()=>Ok(())
     }
 }

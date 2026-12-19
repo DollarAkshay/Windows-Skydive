@@ -17,7 +17,6 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::Write,
-    net::Ipv4Addr,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -90,13 +89,35 @@ struct Bridge {
     tx: mpsc::Sender<Call>,
 }
 
+// A wildcard listener still requires the exact destination IP and port on each connection.
+#[derive(Clone)]
+struct Destination(String);
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, TcpListener>>
+    for Destination
+{
+    fn connect_info(stream: axum::serve::IncomingStream<'_, TcpListener>) -> Self {
+        Self(
+            stream
+                .io()
+                .local_addr()
+                .expect("accepted TCP socket")
+                .to_string(),
+        )
+    }
+}
+
 async fn authorize(State(s): State<Bridge>, req: Request, next: Next) -> Response {
     let h = req.headers();
+    let host = req
+        .extensions()
+        .get::<axum::extract::ConnectInfo<Destination>>()
+        .map_or(&s.host, |info| &info.0.0);
 
     // Hermes connects directly. Reject browser requests that carry an Origin header
-    // and requests addressed to anything other than our Tailscale IP and port.
+    // and requests addressed to anything other than our listening IP and port.
     if h.contains_key(header::ORIGIN)
-        || h.get(header::HOST).map(|v| v.as_bytes()) != Some(s.host.as_bytes())
+        || h.get(header::HOST).map(|v| v.as_bytes()) != Some(host.as_bytes())
     {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -299,15 +320,22 @@ fn daemon_socket(custom: Option<&str>, temp: PathBuf) -> PathBuf {
     path
 }
 
-pub async fn run(ready: impl FnOnce(String)) -> Result<()> {
+pub mod network;
+
+pub async fn run(network: String, ready: impl FnOnce(String)) -> Result<()> {
     let dir = std::env::current_exe()?.parent().unwrap().join("bin");
-    run_with_runtime(dir, ready).await
+    run_with_runtime(dir, network, ready).await
 }
 
-pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Result<()> {
+pub async fn run_with_runtime(
+    dir: PathBuf,
+    network: String,
+    ready: impl FnOnce(String),
+) -> Result<()> {
     serve_desktop(
         dir,
         PORT,
+        network,
         ready,
         |_, _, _| {},
         indicators::ToastSettings::default,
@@ -330,6 +358,7 @@ impl<F: FnOnce(Option<&Value>)> Drop for PendingCall<F> {
 pub async fn serve_desktop(
     dir: PathBuf,
     port: u16,
+    network: String,
     ready: impl FnOnce(String),
     record: impl Fn(&Value, Option<&Value>, Duration),
     toast_settings: impl Fn() -> indicators::ToastSettings,
@@ -347,25 +376,20 @@ pub async fn serve_desktop(
         );
     }
 
-    let output = Command::new("tailscale.exe")
-        .args(["ip", "-4"])
-        .creation_flags(HIDDEN)
-        .output()
-        .await
-        .context("Cannot run Tailscale")?;
-    let ip: Ipv4Addr = std::str::from_utf8(&output.stdout)?
-        .trim()
-        .parse()
-        .context("Connect Tailscale first")?;
-    ensure!(
-        output.status.success() && matches!(ip.octets(), [100, 64..=127, _, _]),
-        "Expected a Tailscale IPv4 address"
-    );
-
-    let host = format!("{ip}:{port}");
-    let listener = TcpListener::bind((ip, port))
-        .await
-        .with_context(|| format!("Port {port} unavailable. Check for an existing server"))?;
+    let ip = network::address(&network)?;
+    let advertised = if ip.is_unspecified() {
+        std::net::Ipv4Addr::LOCALHOST
+    } else {
+        ip
+    };
+    let host = format!("{advertised}:{port}");
+    let listener = TcpListener::bind((ip, port)).await.with_context(|| {
+        if network.starts_with("custom:") {
+            format!("Custom address {ip}:{port} unavailable. Check the local address and port.")
+        } else {
+            format!("Port {port} unavailable. Check for an existing server")
+        }
+    })?;
 
     // With --attach, HCU joins the desktop daemon or starts it if missing.
     // Bare "mcp" can still read windows but refuses input when a daemon is listening.
@@ -497,7 +521,7 @@ pub async fn serve_desktop(
     // The first branch to finish ends this server run. Leaving the function closes
     // the listener and stops the MCP child via kill_on_drop. HCU manages the shared daemon.
     tokio::select! {
-    res=axum::serve(listener,app)=>res.map_err(Into::into),
+    res=axum::serve(listener,app.into_make_service_with_connect_info::<Destination>())=>res.map_err(Into::into),
     res=desktop=>res,
     _=escape=>bail!("Stopped by Escape"),
     _=child.wait()=>bail!("HCU exited"),

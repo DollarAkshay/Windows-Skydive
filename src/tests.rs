@@ -43,6 +43,46 @@ fn test_app() -> (Router, mpsc::Receiver<Call>) {
     )
 }
 
+#[tokio::test]
+async fn local_network_requires_the_exact_loopback_host() {
+    let ip = network::address("local").unwrap();
+    assert_eq!(ip, std::net::Ipv4Addr::LOCALHOST);
+    let (tx, _rx) = mpsc::channel(1);
+    let app = router(Bridge {
+        host: format!("{ip}:8766"),
+        auth: "Bearer test".into(),
+        tx,
+    });
+    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}});
+    let mut req = request(init.clone());
+    assert_eq!(
+        app.clone().oneshot(request(init)).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    req.headers_mut()
+        .insert("host", "127.0.0.1:8766".parse().unwrap());
+    assert_eq!(app.oneshot(req).await.unwrap().status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn wildcard_checks_the_connection_destination() {
+    let (app, _rx) = test_app();
+    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}});
+    for (host, expected) in [
+        ("192.168.1.5:8766", StatusCode::OK),
+        ("100.64.0.1:8766", StatusCode::FORBIDDEN),
+        ("0.0.0.0:8766", StatusCode::FORBIDDEN),
+    ] {
+        let mut req = request(init.clone());
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(Destination(
+                "192.168.1.5:8766".into(),
+            )));
+        req.headers_mut().insert("host", host.parse().unwrap());
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expected);
+    }
+}
+
 async fn body(resp: Response) -> Value {
     assert_eq!(resp.status(), StatusCode::OK);
     serde_json::from_slice(&to_bytes(resp.into_body(), 10000).await.unwrap()).unwrap()

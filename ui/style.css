@@ -61,7 +61,7 @@ main>section{flex-shrink:0}
 .status.Error,#notice,#warning{background:#482029;color:#ffc2cf}
 #notice,#warning{padding:10px;border-radius:7px;margin-bottom:12px}
 #serverDesc,.summary{overflow-wrap:anywhere}
-.power.start,#save{background:#7938ba;color:white;border-color:#b477ef}
+.power.start{background:#7938ba;color:white;border-color:#b477ef}
 .tools,.pager{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
 .tools input,select{background:#161619;color:#fafafa;border:1px solid #484850;border-radius:6px;padding:8px;font:inherit}
 #search{flex:1;min-width:130px}
@@ -74,7 +74,8 @@ main>section{flex-shrink:0}
 .config{margin-bottom:18px}
 .config .tools{margin-bottom:0}
 #confirm{margin-top:12px}
-#saved,.pager{color:#c6bdce;font-size:12px}
+#saved{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#30243e;color:#faf6ff;border:1px solid #865ab0;border-radius:9px;padding:10px 18px;box-shadow:0 4px 16px #0005;pointer-events:none;font:14px "Segoe UI",sans-serif}
+.pager{color:#c6bdce;font-size:12px}
 #entries{max-height:calc(100vh - 370px);min-height:90px;overflow:auto}
 #logs .panel{min-height:120px}
 .time small{display:block;margin-top:3px}
@@ -83,3 +84,6 @@ main>section{flex-shrink:0}
 #endpoint,#secret{user-select:text;text-align:left}
 .config label.spread{margin:6px 0}
 .config select{min-width:118px}
+#network{max-width:70%}
+#customRow{margin-top:12px}
+#customAddress{width:100%;margin-top:6px}
