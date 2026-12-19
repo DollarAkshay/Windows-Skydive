@@ -70,6 +70,15 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 
 ## Release handoff
 
+When preparing a release, Codex follows these steps.
+
+1. Finish the code, README and workflow changes. Update the version in both Cargo manifests, Cargo.lock and desktop/tauri.conf.json.
+2. Run the workspace tests, build the portable EXE and verify the packaged runtime.
+3. Commit the release changes. Check that the working tree is clean and the final commit includes all release files.
+4. Create an annotated local tag with `git tag -a vX.Y.Z -m "Windows Skydive vX.Y.Z" HEAD`, substituting the release version. Verify the tag points to HEAD and report the tag and commit. The word “release” in a commit message alone does not trigger tagging.
+
+The user pushes the commits and tag. Codex never pushes either. Pushing the version tag triggers GitHub Actions to test, build and publish the EXE with a changelog generated from commit titles.
+
 ### Build the portable EXE
 
 The portable build reads the four entries at the root of the tracked `bin/hcu.zip` with Windows tar.exe. Keep the same four filenames when replacing the archive. No loose files are needed. To build from an unpacked copy instead, set `HCU_RUNTIME_DIR` to the directory containing the same four entries.
