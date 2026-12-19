@@ -4,7 +4,7 @@
 <h1 align="center">Windows Skydive</h1>
 <p align="center"><strong>Give your AI agent a Windows desktop you can watch and stop.</strong></p>
 <p align="center">
-  <img src="@docs/images/badges.svg" width="474" alt="Windows x64 · MCP over HTTP · Tailscale · Rust and Tauri">
+  <img src="@docs/images/badges.svg" width="474" alt="Windows x64 · MCP over HTTP · Rust + Tauri · LAN / VPN">
 </p>
 <p align="center">
   <a href="https://github.com/DollarAkshay/Windows-Skydive/actions"><img src="https://github.com/DollarAkshay/Windows-Skydive/workflows/Release%20Windows%20Skydive/badge.svg" alt="Release build status"></a>
@@ -72,7 +72,7 @@ Home shows the last five requests. Logs shows 100 per page. An automatic screens
 <details>
 <summary>Local storage and privacy</summary>
 
-The desktop app stores `settings.json` and daily `logs\YYYY-MM-DD.jsonl` files under `%LOCALAPPDATA%\Windows-Skydive`. Logs are plaintext. They may include app names, control labels, window names, references, coordinates and shortcuts. They omit typed text fields, images, clipboard contents and raw tool payloads. The CLI does not write activity logs.
+The desktop app stores `settings.json` and daily `logs\YYYY-MM-DD.jsonl` files under `%LOCALAPPDATA%\Windows-Skydive`. Logs are plaintext. They may include app names, control labels, window names, references, coordinates and shortcuts. They omit typed text fields, images, clipboard contents and raw tool payloads.
 
 Retention defaults to 30 days. Older files are removed on launch, when retention changes and on the first write of a new local day. **Clear logs** permanently removes dated files after confirmation. New activity is logged immediately.
 
@@ -80,23 +80,20 @@ Retention defaults to 30 days. Older files are removed on launch, when retention
 
 ## Prepare the target PC
 
-You'll need **Windows x64** and **WebView2**. Have a portable build ready or [build one from source](#build-on-windows-x64).
+On **Windows x64**, [download the portable EXE](https://github.com/DollarAkshay/Windows-Skydive/releases/latest/download/Windows-Skydive.exe) or [build one from source](#build-on-windows-x64).
 
 > [!WARNING]
 > Anyone who can reach the endpoint and has the bearer token can read and control the signed-in desktop. Skydive uses plain HTTP. On a LAN, anyone who can intercept traffic could read the token and desktop data. Use an encrypted VPN or a trusted network and restrict the listening port to your client. Avoid exposing it directly to the internet. Screenshots and accessibility data may reach the client's model provider.
 
 1. **Start Skydive.** Stop any previous computer-use server or scheduled task. Open the portable EXE and keep the desktop unlocked. Choose a connection before clicking **Start server**.
 
-   - **Same PC** — In **Settings → Network → Listen on**, select **This PC only (127.0.0.1)**. The default URL is `http://127.0.0.1:8766/mcp`. Use the numeric address exactly. The separate CLI supports `windows-skydive.exe --local`.
-   - **Remote PC** — Select the connected Wi-Fi, Ethernet or VPN adapter in **Settings → Network → Listen on**. Reopen Settings to refresh the list. Skydive uses the first preferred IPv4 address on that adapter. If the address changes, restart the server and copy the new endpoint.
+   In **Settings → Network → Listen on**, choose one option.
 
-   Settings save automatically. Press Enter or leave a text or number field to save it.
+   - **This PC only (127.0.0.1)** is the default for new installations. Use it when the agent runs on this PC. The default endpoint is `http://127.0.0.1:8766/mcp`.
+   - **Wi-Fi, Ethernet or VPN** lets an agent connect from another PC. Select the adapter showing the address you want. Reopen Settings to refresh the list.
+   - **Custom...** accepts a local IPv4 address or hostname. Set the port separately. To listen on all IPv4 interfaces, enter `0.0.0.0`. The displayed URL and generated configuration then use `127.0.0.1`. For remote clients, replace it with the PC's reachable IPv4 address.
 
-   New installations and the CLI default to localhost. Existing desktop settings keep their network selection. Older settings without a network field keep Tailscale. If you never saved settings, select your adapter before starting.
-
-   - **Custom** - Choose **Custom...** and enter a local IPv4 address or hostname without a protocol or port. Set the port separately. The CLI equivalent is `windows-skydive.exe --listen 192.168.1.105`. Use `0.0.0.0` to listen on all IPv4 interfaces. In that mode the displayed URL and generated configuration use loopback. Remote clients replace `127.0.0.1` with the PC's reachable IPv4 address.
-
-   The CLI supports `windows-skydive.exe --list-adapters` to print IDs without starting the server. Pass the chosen ID in quotes with `windows-skydive.exe --adapter "{ID}"`.
+   Settings save automatically. Press Enter or leave a text or number field to save it. Upgrades keep your saved network selection.
 
    For a same-PC HTTPS reverse proxy, bind Skydive to localhost. Forward the bearer header and set the upstream Host to the exact listening address and port, such as `127.0.0.1:8766`. Requests with Origin are rejected.
 
@@ -118,7 +115,7 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 <details>
 <summary>Changing ports, rotating credentials and stopping a session</summary>
 
-- Stop the server before changing its TCP port in **Settings**. Update your tailnet policy and client URL. The endpoint **Copy** button copies only the running URL. The CLI always uses port 8766.
+- If the adapter address changes, restart the server and copy the new endpoint from **Settings** into your client.
 - While running, **Settings → Bearer token** lets you copy the raw token or reveal it for ten seconds. For clients with custom headers use `Authorization: Bearer <token>`. Keep the token private, including clipboard history.
 - The server reuses `hermes-token.txt` beside the generated YAML. To rotate the token, stop the server, remove both files, restart and replace the client entry.
 - Use one trusted client at a time. Skydive queues requests, but other controllers can still send input. **Esc** stops Skydive. It cannot undo delivered input. Check the desktop before retrying an interrupted action.
@@ -157,7 +154,7 @@ Upgrading from the old `GUI` tool? Update tool filters and skill instructions to
 
 ## Build on Windows x64
 
-Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools, the Windows SDK and WebView2. From the repository root, run these commands in PowerShell to test and build the **portable app**.
+Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools, and the Windows SDK. From the repository root, run these commands in PowerShell to test and build the **portable app**.
 
 ```powershell
 cargo test --locked --workspace
@@ -167,24 +164,6 @@ Copy-Item target\release\windows-skydive-gui.exe dist\Windows-Skydive.exe
 ```
 
 Copy `dist\Windows-Skydive.exe` to the target PC. The portable build embeds the runtime from `bin/hcu.zip`. An ordinary build reuses the same target filename, so copy the portable output first.
-
-<details>
-<summary>Standard desktop and CLI builds</summary>
-
-Run `cargo build --locked --workspace --release`. Place the matching Microsoft Windows HCU binaries beside the executables as shown below.
-
-```text
-windows-skydive-gui.exe
-windows-skydive.exe
-bin/
-  computer-use.exe
-  computer-use-windows-provider.exe
-  computer-use-input-ack.dll
-```
-
-Run one executable at a time. The GUI starts idle. The CLI starts the server immediately in an interactive terminal. For a development build, omit `--release` and use `target\debug`.
-
-</details>
 
 To update, quit the app, run `git pull --ff-only`, rebuild and replace the executable.
 
