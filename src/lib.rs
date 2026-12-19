@@ -272,6 +272,27 @@ pub async fn run(ready: impl FnOnce(String)) -> Result<()> {
 }
 
 pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Result<()> {
+    serve_desktop(dir, PORT, ready, |_, _, _| {}).await
+}
+
+// Stop, Escape or child exit can cancel exchange after Windows received input.
+// In that case there is no reply to confirm the outcome.
+struct PendingCall<F: FnOnce(Option<&Value>)>(Option<F>);
+
+impl<F: FnOnce(Option<&Value>)> Drop for PendingCall<F> {
+    fn drop(&mut self) {
+        if let Some(finish) = self.0.take() {
+            finish(None)
+        }
+    }
+}
+
+pub async fn serve_desktop(
+    dir: PathBuf,
+    port: u16,
+    ready: impl FnOnce(String),
+    record: impl Fn(&Value, Option<&Value>, Duration),
+) -> Result<()> {
     for file in [
         "computer-use.exe",
         "computer-use-windows-provider.exe",
@@ -300,10 +321,10 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
         "Expected a Tailscale IPv4 address"
     );
 
-    let host = format!("{ip}:{PORT}");
-    let listener = TcpListener::bind((ip, PORT))
+    let host = format!("{ip}:{port}");
+    let listener = TcpListener::bind((ip, port))
         .await
-        .context("Port 8766 unavailable. Check for an existing server")?;
+        .with_context(|| format!("Port {port} unavailable. Check for an existing server"))?;
 
     // With --attach, HCU joins the desktop daemon or starts it if missing.
     // Bare "mcp" can still read windows but refuses input when a daemon is listening.
@@ -369,10 +390,18 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
             if reply.is_closed() {
                 continue;
             }
+            let start = std::time::Instant::now();
+            let mut pending = PendingCall((q["method"] == "tools/call").then_some(
+                |response: Option<&Value>| record(&q["params"], response, start.elapsed()),
+            ));
             let r = timeout(Duration::from_secs(105), exchange(&mut r, &mut w, &q))
                 .await
-                .context("HCU timeout. Check desktop before retrying")??;
-            let _ = reply.send(r);
+                .context("HCU timeout. Check desktop before retrying")
+                .and_then(|result| result);
+            if let Some(finish) = pending.0.take() {
+                finish(r.as_ref().ok());
+            }
+            let _ = reply.send(r?);
         }
         Ok(())
     };

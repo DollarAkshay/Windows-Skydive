@@ -12,7 +12,7 @@ Pick the section for the behavior you want to change. Each section names the sou
 | --- | --- | --- |
 | Tailscale IP or port | The listener, exact HTTP Host, URL shown in the tray, generated YAML and the operator's tailnet policy | Compare the values produced from the same host. Update the mock Host in [src/tests.rs](../src/tests.rs) and [setup instructions](../README.md#prepare-the-target-pc) when changing the default. |
 | HTTP path | The route in `router`, URL in `credentials`, URL passed to `ready` and mock request URI | Exercise the new path with the in-memory router. Verify the generated endpoint and displayed endpoint agree. |
-| Token or settings location | Both executables reuse the same files. The tray's `open_config` action also names the YAML file. | Test with synthetic credentials in an isolated directory. Check first creation, reuse, rejection of malformed input and preservation of the old token during an upgrade. |
+| Token or settings location | Both executables reuse the same files. The README links the private YAML. Desktop preferences are separate. | Test with synthetic credentials in an isolated directory. Check first creation, reuse, rejection of malformed input and preservation of the old token during an upgrade. |
 | Host, Origin or bearer policy | Any accepted request can reach the real desktop. Browser and native HTTP clients send different headers. | Run `rejects_invalid_credentials_hosts_and_origins_before_dispatch`. Add the new rejection case and assert nothing reached the mock desktop. |
 
 The folder name `GUI-Owl-MCP` is a compatibility choice. Renaming it silently would create a new token on each PC and leave existing Hermes clients using the old one. Never inspect a real token to debug this. The [operator guide](../README.md) owns the rotation procedure.
@@ -34,16 +34,16 @@ The folder name `GUI-Owl-MCP` is a compatibility choice. Renaming it silently wo
 
 | Input | Current behavior | Change risk |
 | --- | --- | --- |
-| `start` or `status` | JS treats a string beginning with `http://` as running and `Starting` as pending. It polls every 900 ms. | A new URL scheme or status label can make a running server appear stopped. Update Rust and JS together. |
-| Power button | The displayed label determines whether JS requests start or stop. | Changing button copy alone can change the action. Check both directions. |
-| `open_config` | Rust opens the private file locally in Notepad. | Keep token contents out of WebView responses and error text. |
+| `control` | JS polls every 900 ms and reads phase, endpoint, uptime, settings and log revision. Start and Stop use phase. | Keep the JS phase names in sync with Rust. Check Start, cancellation, bind failure and Stop. |
+| `save` | Rust validates the port and retention. The GUI passes the port to `serve_desktop`. | Check the endpoint, Host and YAML match. Keep CLI defaults unchanged. |
+| `history`, `clear_logs`, `open_logs` | [activity.rs](../desktop/src/activity.rs) owns daily files. [summary.rs](../desktop/src/summary.rs) describes requests. | Check redaction, pagination, outcome handling and retention using synthetic data. |
 | Window close or tray menu | Closing hides the window. The tray can reopen it, stop the server or quit the app. | Verify reopening preserves server state and Quit releases the port. |
 
-[desktop/tauri.conf.json](../desktop/tauri.conf.json) sets the fixed window size, embedded frontend directory and content security policy. Check long error messages and Windows display scaling when changing the layout. Keep documentation outside `ui/` because Tauri embeds that directory.
+[desktop/tauri.conf.json](../desktop/tauri.conf.json) sets the initial and minimum window sizes, embedded frontend directory and content security policy. Check long error messages and Windows display scaling when changing the layout. Keep documentation outside `ui/` because Tauri embeds that directory.
 
 ## Stop and restart
 
-[The CLI](../src/main.rs) handles Ctrl+C. [The tray](../desktop/src/main.rs) holds a Tokio abort handle and replaces its displayed message on stop. [The bridge](../src/lib.rs) watches Escape and child exit while serving requests.
+[The CLI](../src/main.rs) handles Ctrl+C. [The tray](../desktop/src/main.rs) sends a one-shot cancellation signal and waits for the server future to drop before reporting Stopped. [The bridge](../src/lib.rs) watches Escape and child exit while serving requests.
 
 If a restart fails, first determine which process holds the port. Check whether the old process exited before trying to start another. A closed window can leave the tray app running. A timeout can follow a delivered input. Never use a blind retry to recover a lost response.
 

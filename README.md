@@ -40,7 +40,7 @@ bin/
 
 3. Stop any previous Windows Computer Use MCP scheduled task before switching. Disable its logon trigger if retiring it. This application does not change Windows scheduled tasks.
 4. Open windows-skydive-gui.exe and click Start server. The window hides to the system tray on close. Right-click the tray icon to reopen, stop or quit. Alternatively run windows-skydive.exe in an interactive terminal to start immediately. Keep the desktop unlocked.
-5. Open private Hermes settings in the app. The server reuses the existing per-user token or creates one in %LOCALAPPDATA%\GUI-Owl-MCP\hermes-token.txt and writes windows_gui.yaml there on successful startup. Keep both files private. Paste the YAML under mcp_servers in Hermes and use a unique entry name per PC. Refresh the MCP connection and start a new conversation.
+5. After startup, open `%LOCALAPPDATA%\GUI-Owl-MCP\windows_gui.yaml` locally in Notepad. The server reuses the existing per-user token or creates one in %LOCALAPPDATA%\GUI-Owl-MCP\hermes-token.txt and writes windows_gui.yaml there on successful startup. Keep both files private. Paste the YAML under mcp_servers in Hermes and use a unique entry name per PC. Refresh the MCP connection and start a new conversation.
 6. For a first check, request AX with mode apps, then observe a disposable window. Request GUI with a single screenshot action only when the desktop is safe to share. Screenshots and accessibility data may reach the client's model provider.
 
 Press Escape to stop the server. This closes the bridge and drops the HCU process. Already delivered input cannot be undone. Check the screen before retrying any interrupted operation. To revoke a token, stop the bridge, remove the private token and YAML, restart and replace the entry in Hermes.
@@ -54,3 +54,13 @@ The bridge passes through the original [HCU tool schemas](https://github.com/mic
 ## Updating
 
 Stop the app before replacing executables. Pull source changes with git pull --ff-only, rebuild and replace the executables. Git does not update compiled programs or the ignored HCU runtime. Portable releases embed the runtime. The source tree excludes the binaries.
+
+## Desktop settings and activity
+
+Open **Settings** to change the TCP port while stopped. Save before starting. The desktop app saves the port and retention period in `%LOCALAPPDATA%\Windows-Skydive\settings.json`. The CLI always uses 8766. If you change ports, update your tailnet rules and the client URL. Both executables rewrite the same private YAML on startup. Copy in Settings copies only the running endpoint.
+
+Home shows five recent calls. Logs shows 100 results per page with local dates, categories and case-insensitive action search. Hover over a row for the time and duration. One row covers one HCU request, including batches. A failed batch may have performed some actions. Check the desktop before retrying a failed or unknown action.
+
+The desktop app writes local plaintext files in `%LOCALAPPDATA%\Windows-Skydive\logs\YYYY-MM-DD.jsonl`. Summaries may include app names, control labels, window names, references, coordinates and shortcuts. Keep the files private. The logger omits typed text fields, raw tool payloads, images and clipboard contents. The CLI does not write these files.
+
+Settings defaults to 30 days including today. The writer prunes on launch, on retention changes and on the first write of a new local day. **Clear logs** permanently removes dated files after confirmation. New actions resume logging immediately.

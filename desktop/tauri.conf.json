@@ -13,9 +13,11 @@
     "windows": [
       {
         "title": "Windows Skydive",
-        "width": 484,
-        "height": 570,
-        "resizable": false
+        "width": 820,
+      "minWidth": 620,
+      "minHeight": 500,
+        "height": 720,
+        "resizable": true
       }
     ]
   },

@@ -1,16 +1,149 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Windows Skydive</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skydive</title>
+<link rel="stylesheet" href="style.css">
+</head>
 <body>
-<header><svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="4" width="28" height="19" rx="4"/><path d="M16 23v5m-7 0h14M9 10l5 4-5 4m9 0h6"/></svg>Windows Skydive</header>
+<div class="shell">
+<aside>
+<div class="brand">
+<svg width="39" height="39" viewBox="0 0 48 48">
+<defs>
+<radialGradient id="orb">
+<stop stop-color="#fff0ff"/>
+<stop offset=".32" stop-color="#fa8cff"/>
+<stop offset=".72" stop-color="#c026ed"/>
+<stop offset="1" stop-color="#6824ce" stop-opacity=".1"/>
+</radialGradient>
+</defs>
+<circle cx="24" cy="24" r="20" fill="url(#orb)" opacity=".9"/>
+<g fill="none" stroke="#f0a5ff" stroke-width="1.5">
+<ellipse cx="24" cy="24" rx="22" ry="9" transform="rotate(-40 24 24)"/>
+<ellipse cx="24" cy="24" rx="22" ry="9" transform="rotate(40 24 24)"/>
+</g>
+<circle cx="24" cy="24" r="6" fill="#fff1ff"/>
+</svg>
+<div>Skydive</div>
+</div>
+<div class="navs">
+<button data-page="home" class="nav active">
+<svg viewBox="0 0 24 24">
+<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>
+</svg>Home</button>
+<button data-page="logs" class="nav">
+<svg viewBox="0 0 24 24">
+<path d="M3 5h18M3 12h18M3 19h18M7 3v4m0 3v4m0 3v4"/>
+</svg>Logs</button>
+<button data-page="settings" class="nav">
+<svg viewBox="0 0 24 24">
+<circle cx="12" cy="12" r="4"/>
+<path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>
+</svg>Settings</button>
+</div>
+<div class="sidefoot">
+<small id="version"></small>
+</div>
+</aside>
 <main>
-<section>
-<small>HERMES CONNECTION</small>
-<h1><i></i><span id="state">Stopped</span></h1>
-<p id="info">Start the server to allow remote desktop control.</p>
-<button id="power" disabled>Start server</button>
+<div id="notice" role="alert" hidden></div>
+<div id="warning" role="status" hidden>Some activity could not be saved. Check the logs folder.</div>
+<section id="home">
+<h1>Overview</h1>
+<p class="subtitle">Your desktop, connected.</p>
+<div class="hero">
+<div class="spread">
+<span class="eyebrow">MCP SERVER</span>
+<span class="status" id="status">Checking…</span>
+</div>
+<div class="server">
+<div>
+<h2 id="serverTitle">Checking server</h2>
+<p id="serverDesc"></p>
+</div>
+<button id="power" class="power" disabled>Start server</button>
+</div>
+<div class="uptime">
+<span>Session uptime</span>
+<strong id="uptime">—</strong>
+</div>
+</div>
+<div class="spread sectionhead">
+<h3>Recent activity</h3>
+<button class="textbutton" id="viewAll">View all logs →</button>
+</div>
+<div class="panel" id="recent">
+</div>
 </section>
-<div class="row"><b>AX</b><div>Accessibility<p>Windows, controls and actions</p></div></div>
-<div class="row"><b>GUI</b><div>Visual control<p>Screenshots, zoom and input</p></div></div>
-<button id="config" disabled>Open private Hermes settings ↗</button>
-<footer>Press Esc to stop the server. Closing this window keeps the app in the system tray.</footer>
-</main></body></html>
+<section id="logs" hidden>
+<h1>Activity logs</h1>
+<p class="subtitle">Monitor actions performed on this desktop.</p>
+<div class="tools">
+<select aria-label="Date range" id="range"><option>Today</option><option>Yesterday</option><option>Last 7 days</option><option>Custom range</option></select>
+<input type="search" id="search" placeholder="Search actions" aria-label="Search actions">
+</div>
+<div class="tools" id="dates" hidden>
+<label>From <input type="date" id="from"></label>
+<label>To <input type="date" id="to"></label>
+</div>
+<div id="filters" class="filters">
+</div>
+<div class="panel">
+<div class="tablehead">
+<span>TIME</span>
+<span>TYPE</span>
+<span>ACTION</span>
+<span>RESULT</span>
+</div>
+<div id="entries">
+</div>
+</div>
+<div class="spread pager">
+<button class="secondary" id="prev">Previous</button><span id="page"></span><button class="secondary" id="next">Next</button>
+</div>
+</section>
+<section id="settings" hidden>
+<h1>Settings</h1>
+<p class="subtitle">Manage your server connection.</p>
+<h3>Network</h3>
+<div class="panel config">
+<div class="spread">
+<div>
+<strong>Server port</strong>
+<p>TCP listening port.</p>
+</div>
+<input id="port" required aria-label="Server port" type="number" min="1" max="65535" value="8766" disabled>
+</div>
+<div class="line">
+</div>
+<div>
+<strong>Connection endpoint</strong>
+<div class="endpoint">
+<code id="endpoint">Unavailable</code>
+<button id="copy" disabled class="secondary">Copy</button>
+</div>
+</div>
+<p class="note" id="portNote">Stop the server to change its port.</p>
+</div>
+<h3>Activity history</h3>
+<div class="panel config">
+<label class="spread">Days to keep (1–3650)<input id="retention" type="number" min="1" max="3650" required></label>
+<p>Daily files stay on this PC. They may include app and control names. Shortening retention removes older files on save.</p>
+<div class="tools"><button class="secondary" id="folder">Open logs folder</button><button class="secondary" id="clear">Clear logs</button></div>
+<div id="confirm" hidden>Delete all daily logs? <button class="secondary" id="delete">Delete</button> <button class="secondary" id="cancel">Cancel</button></div>
+</div>
+<div class="spread"><span id="saved" role="status"></span><button class="secondary" id="save" disabled>Save settings</button></div>
+</section>
+<footer>
+<span>
+<kbd>Esc</kbd> Stop server</span>
+<span>Closing hides the window in the tray</span>
+</footer>
+</main>
+</div>
+<script src="app.js">
+</script>
+</body>
+</html>

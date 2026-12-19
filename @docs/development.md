@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**Desktop redesign, v0.1.1 working tree.** Five bridge tests and four desktop tests passed offline. The latter cover settings bounds, AX and GUI summaries, field omission, daily history, retention and pagination. A Node mock exercised the frontend with simulated Tauri responses. Real WebView2 rendering, clipboard, tray, HCU and desktop input remain unverified.
+
 **Baseline at commit `fbcfb26` (v0.1.0).** Both Windows x64 MSVC release executables built. Formatting and four in-memory Rust tests passed. No live Hermes connection, real HCU build, Windows input, tray behavior or multi-monitor mapping was verified by that run. The next useful live check is discovery followed by read-only AX observation on a designated PC.
 
 Keep this section as the latest verified snapshot. When replacing it, identify the tested revision, the HCU build if used, the commands or interactions actually run and any remaining gaps. Never include real window titles, screenshots, tokens or device addresses.
@@ -44,7 +46,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 ## Live check on an authorized test PC
 
 1. Confirm the target PC and use a disposable, unlocked desktop. Close sensitive windows. Follow the [installation steps](../README.md#prepare-the-target-pc). Start only one executable.
-2. Confirm the tray shows the Tailscale URL. In Hermes, check that tool discovery returns AX and GUI. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
+2. Confirm Settings shows the Tailscale URL. In Hermes, check that tool discovery returns AX and GUI. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
 3. Ask for AX with `{"mode":"apps"}`. Observe a disposable window using its returned reference. Do not reuse a reference from another run.
 4. If screen capture is authorized, request GUI with `{"actions":[{"type":"screenshot"}]}`. Verify the image reaches the client and use a region inside that frame for zoom. Do not store the screenshot in the repo.
 5. If input testing is authorized, use a blank unsaved editor. Type a short test string once and verify what appeared. Stop if the foreground window changes.

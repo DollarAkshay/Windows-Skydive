@@ -8,6 +8,10 @@ build = "build.rs"
 portable = ["dep:flate2", "dep:sha2"]
 
 [dependencies]
+serde_json = '1'
+serde = { version = '1', features = ['derive'] }
+time = '0.3'
+windows-sys = { version = '0.61', features = ['Win32_System_SystemInformation'] }
 flate2 = { version = "1", optional = true }
 sha2 = { version = "0.11", optional = true }
 windows-skydive = { path = ".." }
