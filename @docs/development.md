@@ -67,7 +67,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 
 ### Build the portable EXE
 
-Place the three matched HCU files listed in the [setup guide](../README.md#prepare-the-target-pc) in the ignored repository-root bin folder, or set `HCU_RUNTIME_DIR` to their absolute directory. Build with trusted inputs. The embedded hashes detect cache changes and do not authenticate the original files.
+The portable build reads the four entries at the root of the tracked `bin/hcu.zip` with Windows tar.exe. Keep the same four filenames when replacing the archive. No loose files are needed. To build from an unpacked copy instead, set `HCU_RUNTIME_DIR` to the directory containing the same four entries.
 
 ```powershell
 cargo build --locked --release -p windows-skydive-gui --features portable
@@ -75,7 +75,7 @@ New-Item -ItemType Directory -Force dist
 Copy-Item target\release\windows-skydive-gui.exe dist\Windows-Skydive.exe
 ```
 
-Copy the output immediately. An ordinary desktop build writes the same target filename without the payload. Ship only the portable copy. For an extraction-only test, start it with `--prepare-runtime` and a disposable child-process LOCALAPPDATA. Expect exit code zero and compare the three extracted files with the inputs using Get-FileHash. Repeat to verify unchanged timestamps, then damage a disposable copy and verify recovery. This test exits before the tray or server starts.
+Copy the output immediately. An ordinary desktop build writes the same target filename without the payload. Distribute only the portable EXE. For an extraction-only test, start it with `--prepare-runtime` and a disposable child-process LOCALAPPDATA. Expect exit code zero and compare the four extracted files with the inputs using Get-FileHash. Repeat to verify unchanged timestamps, then damage a disposable copy and verify recovery. This test exits before the tray or server starts.
 
 The initial portable release passed those checks and the four workspace tests. Desktop input and real Hermes connectivity still require an authorized live check.
 

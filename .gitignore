@@ -1,7 +1,8 @@
-/bin/
+/bin/*
 *.exe
 *.dll
 *.zip
+!/bin/hcu.zip
 *.msi
 *.pfx
 *.pem

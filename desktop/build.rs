@@ -12,9 +12,43 @@ fn embed_runtime() {
     use std::{env, fs, io::Write, path::PathBuf};
 
     println!("cargo:rerun-if-env-changed=HCU_RUNTIME_DIR");
-    let bin = env::var_os("HCU_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("../bin"));
+    let bin = env::var_os("HCU_RUNTIME_DIR").map(PathBuf::from);
+    let archive = PathBuf::from("../bin/hcu.zip");
+    let tar = PathBuf::from(env::var_os("SystemRoot").unwrap()).join("System32/tar.exe");
+    let entries: Vec<String> = if let Some(dir) = &bin {
+        println!("cargo:rerun-if-changed={}", dir.display());
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect()
+    } else {
+        println!("cargo:rerun-if-changed={}", archive.display());
+        assert!(
+            archive.is_file(),
+            "Copy hcu.zip to bin or set HCU_RUNTIME_DIR"
+        );
+        let listing = std::process::Command::new(&tar)
+            .arg("-tf")
+            .arg(&archive)
+            .output()
+            .expect("Cannot run Windows tar.exe");
+        assert!(listing.status.success(), "Cannot list hcu.zip");
+        String::from_utf8(listing.stdout)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut text_files = entries.iter().filter(|name| name.ends_with(".txt"));
+    let text_file = text_files.next().expect("Missing HCU text file");
+    assert!(
+        text_files.next().is_none()
+            && text_file.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && text_file
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+        "Expected one plain text filename at the HCU root"
+    );
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
 
     // Generate runtime.rs for portable.rs. Each entry pairs compressed bytes with
@@ -26,16 +60,27 @@ fn embed_runtime() {
         "computer-use.exe",
         "computer-use-windows-provider.exe",
         "computer-use-input-ack.dll",
-        "HCU-LICENSE.txt",
+        text_file.as_str(),
     ] {
-        let path = if name == "HCU-LICENSE.txt" {
-            PathBuf::from(name)
+        let data = if let Some(bin) = &bin {
+            let path = bin.join(name);
+            println!("cargo:rerun-if-changed={}", path.display());
+            fs::read(&path).unwrap_or_else(|e| panic!("Cannot package {}: {e}", path.display()))
         } else {
-            bin.join(name)
+            // Windows tar streams only this member to stdout. No archive paths are written to disk.
+            let output = std::process::Command::new(&tar)
+                .arg("-xOf")
+                .arg(&archive)
+                .arg(name)
+                .output()
+                .expect("Cannot run Windows tar.exe");
+            assert!(
+                output.status.success() && !output.stdout.is_empty(),
+                "Cannot unpack {name}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            output.stdout
         };
-        println!("cargo:rerun-if-changed={}", path.display());
-        let data =
-            fs::read(&path).unwrap_or_else(|e| panic!("Cannot package {}: {e}", path.display()));
         let hash = Sha256::digest(&data);
         bundle.update(hash.as_slice());
         let mut gz = GzEncoder::new(

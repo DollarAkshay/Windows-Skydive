@@ -11,7 +11,7 @@ A Rust bridge for Hermes and a Windows tray app built with Tauri. The bridge exp
 
 Copy only `Windows-Skydive.exe` to a Windows x64 PC with WebView2 and Tailscale. Sign into Tailscale and restrict port 8766 to your trusted client. Stop the previous server before starting its replacement. Double-click the EXE, then click **Start server** and follow step 5 in [Prepare the target PC](#prepare-the-target-pc). Closing the window leaves the tray running. Use Quit before replacing the EXE.
 
-The portable app extracts three Microsoft HCU files and [their license](desktop/HCU-LICENSE.txt) under `%LOCALAPPDATA%\Windows-Skydive\runtime\<bundle hash>` on first launch. Allow about 170 MB for each distinct runtime. Later launches verify the cached files and repair missing or changed files. The app keeps the existing Hermes configuration location. No separate bin folder is needed.
+The portable app extracts the Microsoft HCU runtime under `%LOCALAPPDATA%\Windows-Skydive\runtime\<bundle hash>` on first launch. Allow about 170 MB for each distinct runtime. Later launches verify the cached files and repair missing or changed files. The app keeps the existing Hermes configuration location. No separate bin folder is needed.
 
 ## Build on Windows x64
 
@@ -22,7 +22,7 @@ cargo test --locked --workspace
 cargo build --locked --workspace --release
 ```
 
-These commands build the standard executables. For one file, follow [Build the portable EXE](@docs/development.md#build-the-portable-exe). The tests run an in-memory desktop simulation. For a quicker development build omit --release and use target\debug instead. The web UI is static HTML, CSS and JavaScript embedded at compile time.
+These commands build the standard executables. To package the three HCU binaries into a single portable executable, follow [Build the portable EXE](@docs/development.md#build-the-portable-exe). The tests run an in-memory desktop simulation. For a quicker development build omit --release and use target\debug instead. The web UI is static HTML, CSS and JavaScript embedded at compile time.
 
 ## Prepare the target PC
 
