@@ -1,8 +1,12 @@
+//! These tests call the HTTP router in memory. No Windows input is sent.
+
 use super::*;
 use axum::body::{Body, to_bytes};
 use tokio::io::duplex;
 use tower::ServiceExt;
 
+// A blank override uses the default HCU socket under the temp folder.
+// A custom path takes precedence after trimming surrounding whitespace.
 #[test]
 fn daemon_path_matches_hcu() {
     let temp = PathBuf::from(r"C:\Temp Space");
@@ -26,6 +30,7 @@ fn request(payload: Value) -> Request {
         .body(Body::from(payload.to_string()))
         .unwrap()
 }
+
 fn test_app() -> (Router, mpsc::Receiver<Call>) {
     let (tx, rx) = mpsc::channel(1);
     (
@@ -37,13 +42,18 @@ fn test_app() -> (Router, mpsc::Receiver<Call>) {
         rx,
     )
 }
+
 async fn body(resp: Response) -> Value {
     assert_eq!(resp.status(), StatusCode::OK);
     serde_json::from_slice(&to_bytes(resp.into_body(), 10000).await.unwrap()).unwrap()
 }
+
+// A wrong token returns 401. A wrong host or an Origin header returns 403.
+// None of these requests should reach the desktop queue.
 #[tokio::test]
 async fn rejects_invalid_credentials_hosts_and_origins_before_dispatch() {
     let (app, mut rx) = test_app();
+
     for (name, val, expected) in [
         ("authorization", "Bearer wrong", 401),
         ("host", "localhost", 403),
@@ -55,17 +65,22 @@ async fn rejects_invalid_credentials_hosts_and_origins_before_dispatch() {
     }
     assert!(rx.try_recv().is_err());
 }
+
+// The bridge confirms the MCP version, acknowledges initialization and rejects
+// a PowerShell call without forwarding any of these messages to HCU.
 #[tokio::test]
 async fn mcp_handshake_and_restricted_tools() {
     let (app, mut rx) = test_app();
     let init = json!({"jsonrpc":"2.0","id":"i","method":"initialize","params":{"protocolVersion":"2025-06-18"}});
     let r = body(app.clone().oneshot(request(init)).await.unwrap()).await;
     assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
+
     let event = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
     assert_eq!(
         app.clone().oneshot(request(event)).await.unwrap().status(),
         202
     );
+
     let q = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"powershell"}});
     assert_eq!(
         body(app.oneshot(request(q)).await.unwrap()).await["error"]["code"],
@@ -73,12 +88,20 @@ async fn mcp_handshake_and_restricted_tools() {
     );
     assert!(rx.try_recv().is_err());
 }
+
+// Simulate one HCU connection for tool discovery, AX observation and a GUI screenshot.
+// Check that the bridge hides the shell tool and preserves request IDs, the AX
+// reference, the returned text and the sample image data.
 #[tokio::test]
 async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
     let (app, mut requests) = test_app();
+
+    // Two ends of an in-memory pipe stand in for the real HCU connection.
+    // The mock reads and replies on one end while exchange uses the other.
     let (bridge, peer) = duplex(4096);
     let (input, mut output) = tokio::io::split(bridge);
     let mut input = BufReader::new(input);
+
     let mock = tokio::spawn(async move {
         let (r, mut w) = tokio::io::split(peer);
         let mut lines = BufReader::new(r).lines();
@@ -113,7 +136,9 @@ async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
             .unwrap();
         }
     });
+
     handshake(&mut input, &mut output).await.unwrap();
+
     for (index, (method, params)) in [
         ("tools/list", json!({})),
         (
@@ -145,6 +170,9 @@ async fn preserves_ax_refs_and_png_on_one_stdio_connection() {
     }
     mock.await.unwrap();
 }
+
+// Request 9 receives a reply for request 7. Reject it so the caller never
+// gets the result of a different action.
 #[tokio::test]
 async fn rejects_mismatched_response_ids() {
     let mut reader = BufReader::new(&b"{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{}}\n"[..]);

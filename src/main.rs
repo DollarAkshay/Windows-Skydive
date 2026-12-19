@@ -1,3 +1,5 @@
+// The CLI runs the bridge until it exits or Ctrl+C cancels it. The callback
+// prints the URL only after the bridge has checked both HCU tools.
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tokio::select! {

@@ -1,3 +1,6 @@
+//! Both the tray app and CLI run this bridge. Start at run_with_runtime for startup.
+//! For a single Hermes request, follow authorize -> handle -> exchange.
+
 use anyhow::{Context, Result, bail, ensure};
 use axum::{
     Json, Router,
@@ -28,12 +31,15 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAP
 
 pub const PORT: u16 = 8766;
 const HIDDEN: u32 = 0x08000000;
+
 pub fn config_dir() -> Result<PathBuf> {
     Ok(
         PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA missing")?)
             .join("GUI-Owl-MCP"),
     )
 }
+
+// Keep the same token across restarts so previously configured clients still work.
 fn credentials(dir: &Path, host: &str) -> Result<String> {
     fs::create_dir_all(dir)?;
     let path = dir.join("hermes-token.txt");
@@ -43,6 +49,7 @@ fn credentials(dir: &Path, host: &str) -> Result<String> {
             write!(file, "{b:02x}")?;
         }
     }
+
     let token = fs::read_to_string(path)?;
     let token = token.trim();
     ensure!(
@@ -52,6 +59,7 @@ fn credentials(dir: &Path, host: &str) -> Result<String> {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
         "Invalid token file"
     );
+
     fs::write(
         dir.join("windows_gui.yaml"),
         format!(
@@ -61,15 +69,22 @@ fn credentials(dir: &Path, host: &str) -> Result<String> {
     Ok(format!("Bearer {token}"))
 }
 
+// Each queued request carries a private return address. The desktop loop sends
+// exactly one JSON reply back to the HTTP handler that queued it.
 type Call = (Value, oneshot::Sender<Value>);
+
 #[derive(Clone)]
 struct Bridge {
     host: String,
     auth: String,
     tx: mpsc::Sender<Call>,
 }
+
 async fn authorize(State(s): State<Bridge>, req: Request, next: Next) -> Response {
     let h = req.headers();
+
+    // Hermes connects directly. Reject browser requests that carry an Origin header
+    // and requests addressed to anything other than our Tailscale IP and port.
     if h.contains_key(header::ORIGIN)
         || h.get(header::HOST).map(|v| v.as_bytes()) != Some(s.host.as_bytes())
     {
@@ -84,12 +99,14 @@ async fn authorize(State(s): State<Bridge>, req: Request, next: Next) -> Respons
     }
     next.run(req).await
 }
+
 fn router(s: Bridge) -> Router {
     Router::new()
         .route("/mcp", post(handle))
         .layer(middleware::from_fn_with_state(s.clone(), authorize))
         .with_state(s)
 }
+
 async fn handle(State(s): State<Bridge>, Json(q): Json<Value>) -> Response {
     let id = &q["id"];
     let method = q["method"].as_str().unwrap_or_default();
@@ -102,11 +119,15 @@ async fn handle(State(s): State<Bridge>, Json(q): Json<Value>) -> Response {
     if !(id.is_string() || id.is_number()) {
         return StatusCode::BAD_REQUEST.into_response();
     }
+
     let reply = |r: Value| Json(json!({"jsonrpc":"2.0","id":id,"result":r})).into_response();
     let error = |code: i32, message: &str| {
         Json(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}))
             .into_response()
     };
+
+    // Hermes and HCU each have their own initialization exchange. Reconnecting
+    // Hermes should leave the existing HCU session and its window references intact.
     match method {
         "initialize" => {
             let version = match q["params"]["protocolVersion"].as_str() {
@@ -123,10 +144,14 @@ async fn handle(State(s): State<Bridge>, Json(q): Json<Value>) -> Response {
         "tools/call" => return error(-32602, "Only AX and GUI are available"),
         _ => return error(-32601, "Unsupported method"),
     }
+
+    // The shared queue takes the request and the sending end (tx) of its reply channel.
+    // This handler waits on the receiving end (rx). A full queue fails immediately.
     let (tx, rx) = oneshot::channel();
     if s.tx.try_send((q.clone(), tx)).is_err() {
         return error(-32000, "Desktop busy or stopped");
     }
+
     match rx.await {
         Ok(r) => Json(r).into_response(),
         Err(_) => error(
@@ -136,6 +161,8 @@ async fn handle(State(s): State<Bridge>, Json(q): Json<Value>) -> Response {
     }
 }
 
+// HCU reads one JSON object per line from standard input. Flush the newline
+// before waiting for a response or both sides can end up waiting for each other.
 async fn send(w: &mut (impl AsyncWrite + Unpin), q: &Value) -> Result<()> {
     let mut line = serde_json::to_vec(q)?;
     line.push(b'\n');
@@ -143,6 +170,7 @@ async fn send(w: &mut (impl AsyncWrite + Unpin), q: &Value) -> Result<()> {
     w.flush().await?;
     Ok(())
 }
+
 async fn exchange(
     r: &mut (impl AsyncBufRead + Unpin),
     w: &mut (impl AsyncWrite + Unpin),
@@ -153,6 +181,8 @@ async fn exchange(
         let mut line = String::new();
         ensure!(r.read_line(&mut line).await? > 0, "HCU disconnected");
         let mut response: Value = serde_json::from_str(&line)?;
+        // HCU can send notifications while we wait. Only the matching request ID
+        // tells us which message answers the current call.
         if response.get("id").is_none() && response["method"].is_string() {
             continue;
         }
@@ -166,6 +196,7 @@ async fn exchange(
             let tools = response["result"]["tools"]
                 .as_array_mut()
                 .context("Missing tools")?;
+            // Keep discovery consistent with the tool names accepted by handle.
             tools.retain(|v| matches!(v["name"].as_str(), Some("AX" | "GUI")));
             ensure!(
                 ["AX", "GUI"]
@@ -177,6 +208,7 @@ async fn exchange(
         return Ok(response);
     }
 }
+
 async fn handshake(
     r: &mut (impl AsyncBufRead + Unpin),
     w: &mut (impl AsyncWrite + Unpin),
@@ -186,11 +218,13 @@ async fn handshake(
         init["result"]["protocolVersion"].is_string(),
         "HCU initialization failed"
     );
+
     send(
         w,
         &json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
     )
     .await?;
+
     let tools = exchange(
         r,
         w,
@@ -200,12 +234,16 @@ async fn handshake(
     ensure!(tools.get("result").is_some(), "HCU tool discovery failed");
     Ok(())
 }
+// Use the same socket as other HCU clients on this desktop. A different path
+// could start a second daemon with its own input lock.
 fn daemon_socket(custom: Option<&str>, temp: PathBuf) -> PathBuf {
     if let Some(path) = custom.map(str::trim).filter(|s| !s.is_empty()) {
         return path.into();
     }
+
     let suffix = Path::new("hcu--1").join("desktop-default.sock");
     let path = temp.join(&suffix);
+
     // Match HCU's short path fallback for Windows Unix sockets.
     if path.to_string_lossy().len() >= 108 {
         use std::os::windows::ffi::OsStrExt;
@@ -246,6 +284,7 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
             dir.display()
         );
     }
+
     let output = Command::new("tailscale.exe")
         .args(["ip", "-4"])
         .creation_flags(HIDDEN)
@@ -260,10 +299,14 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
         output.status.success() && matches!(ip.octets(), [100, 64..=127, _, _]),
         "Expected a Tailscale IPv4 address"
     );
+
     let host = format!("{ip}:{PORT}");
     let listener = TcpListener::bind((ip, PORT))
         .await
         .context("Port 8766 unavailable. Check for an existing server")?;
+
+    // With --attach, HCU joins the desktop daemon or starts it if missing.
+    // Bare "mcp" can still read windows but refuses input when a daemon is listening.
     let mut child = Command::new(dir.join("computer-use.exe"))
         .args(["mcp", "--attach"])
         .arg(daemon_socket(
@@ -277,8 +320,12 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+
     let mut r = BufReader::new(child.stdout.take().unwrap());
     let mut w = child.stdin.take().unwrap();
+
+    // Read diagnostics in parallel so a full error pipe cannot stall the handshake.
+    // Only startup failures show the last nonempty line in the tray or CLI.
     let mut stderr = BufReader::new(child.stderr.take().unwrap()).lines();
     let diagnostics = tokio::spawn(async move {
         let mut message = String::new();
@@ -289,6 +336,7 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
         }
         message
     });
+
     if let Err(error) = timeout(Duration::from_secs(20), handshake(&mut r, &mut w))
         .await
         .context("HCU startup timed out")
@@ -302,6 +350,7 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
             .unwrap_or_default();
         return Err(error.context(format!("HCU daemon attachment failed. {detail}")));
     }
+
     let auth = credentials(&config_dir()?, &host)?;
     let (tx, mut rx) = mpsc::channel::<Call>(1);
     let app = router(Bridge {
@@ -310,8 +359,13 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
         tx,
     });
     ready(format!("http://{host}/mcp"));
+
+    // One loop owns both pipes. Finish each call before sending another so a click
+    // or keystroke cannot overtake the observation that preceded it.
     let desktop = async {
         while let Some((q, reply)) = rx.recv().await {
+            // Skip abandoned requests before sending them. Once sent, an action may
+            // have reached Windows even if the HTTP client disconnects.
             if reply.is_closed() {
                 continue;
             }
@@ -322,6 +376,7 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
         }
         Ok(())
     };
+
     let escape = async {
         loop {
             sleep(Duration::from_millis(30)).await;
@@ -331,6 +386,9 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
             }
         }
     };
+
+    // The first branch to finish ends this server run. Leaving the function closes
+    // the listener and stops the MCP child via kill_on_drop. HCU manages the shared daemon.
     tokio::select! {
     res=axum::serve(listener,app)=>res.map_err(Into::into),
     res=desktop=>res,
@@ -338,5 +396,6 @@ pub async fn run_with_runtime(dir: PathBuf, ready: impl FnOnce(String)) -> Resul
     _=child.wait()=>bail!("HCU exited"),
     }
 }
+
 #[cfg(test)]
 mod tests;

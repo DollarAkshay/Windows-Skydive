@@ -1,28 +1,37 @@
 #![windows_subsystem = "windows"]
+
 #[cfg(feature = "portable")]
 mod portable;
+
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, State, menu::MenuBuilder, tray::TrayIconBuilder};
 use tokio::task::AbortHandle;
 
+// The tray menu and the window share this state. The task handle lets Stop
+// cancel the running bridge while the UI stays responsive.
 #[derive(Default)]
 struct Server {
     task: Option<AbortHandle>,
     message: Arc<Mutex<String>>,
 }
+
 type Control = Mutex<Server>;
+
 fn stop(server: &mut Server) {
     if let Some(t) = server.task.take() {
         t.abort()
     }
     server.message = Default::default();
 }
+
 #[tauri::command]
 fn control(state: State<Control>, action: &str) -> Result<String, String> {
     let mut server = state.lock().unwrap();
     match action {
         "stop" => stop(&mut server),
         "start" if server.task.as_ref().is_none_or(|t| t.is_finished()) => {
+            // Give each run its own status string. A previous task finishing late cannot
+            // overwrite the new run’s status. The UI polls this value through control.
             let status = Arc::new(Mutex::new("Starting".to_string()));
             server.message = status.clone();
             server.task = Some(
@@ -47,6 +56,7 @@ fn control(state: State<Control>, action: &str) -> Result<String, String> {
                 .abort_handle(),
             );
         }
+        // Open the private YAML locally so its bearer token stays out of the web UI.
         "open_config" => {
             let file = windows_skydive::config_dir()
                 .map_err(|e| e.to_string())?
@@ -65,6 +75,7 @@ fn control(state: State<Control>, action: &str) -> Result<String, String> {
         "status" | "start" => {}
         _ => return Err("Unknown action".into()),
     }
+
     let message = server.message.lock().unwrap().clone();
     Ok(if message.is_empty() {
         "Stopped".into()
@@ -72,10 +83,14 @@ fn control(state: State<Control>, action: &str) -> Result<String, String> {
         message
     })
 }
+
 fn main() {
     let server = Server::default();
+
     #[cfg(feature = "portable")]
     {
+        // Portable builds can extract and verify the bundled files without opening
+        // the tray or starting the server. Packaging checks use --prepare-runtime.
         let prepared = portable::prepare();
         if std::env::args_os()
             .nth(1)
@@ -87,6 +102,7 @@ fn main() {
             *server.message.lock().unwrap() = format!("HCU extraction failed: {error}");
         }
     }
+
     tauri::Builder::default()
         .manage(Control::new(server))
         .invoke_handler(tauri::generate_handler![control])

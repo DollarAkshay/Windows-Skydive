@@ -1,3 +1,4 @@
+// Cargo runs this file at build time. Only portable builds need the HCU files here.
 fn main() {
     tauri_build::build();
     #[cfg(feature = "portable")]
@@ -15,8 +16,12 @@ fn embed_runtime() {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("../bin"));
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+
+    // Generate runtime.rs for portable.rs. Each entry pairs compressed bytes with
+    // the hash of the original file so extraction can be checked on the target PC.
     let mut manifest = String::from("static FILES: &[(&str, &[u8], [u8; 32])] = &[\n");
     let mut bundle = Sha256::new();
+
     for name in [
         "computer-use.exe",
         "computer-use-windows-provider.exe",
