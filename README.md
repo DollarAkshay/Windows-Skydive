@@ -82,8 +82,10 @@ Retention defaults to 30 days. Older files are removed on launch, when retention
 
 On **Windows x64**, [download the portable EXE](https://github.com/DollarAkshay/Windows-Skydive/releases/latest/download/Windows-Skydive.exe) or [build one from source](#build-on-windows-x64).
 
-> [!WARNING]
-> Anyone who can reach the endpoint and has the bearer token can read and control the signed-in desktop. Skydive uses plain HTTP. On a LAN, anyone who can intercept traffic could read the token and desktop data. Use an encrypted VPN or a trusted network and restrict the listening port to your client. Avoid exposing it directly to the internet. Screenshots and accessibility data may reach the client's model provider.
+> [!IMPORTANT]
+> **For remote access, we recommend [Tailscale](https://tailscale.com/pricing).** It's free for personal use. Install it on both devices and select **Tailscale** under **Settings → Network → Listen on** to encrypt the connection between them.
+>
+> Skydive uses plain HTTP. Keep your bearer token private and keep the server off the public internet.
 
 1. **Start Skydive.** Stop any previous computer-use server or scheduled task. Open the portable EXE and keep the desktop unlocked. Choose a connection before clicking **Start server**.
 
