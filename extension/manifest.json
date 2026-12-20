@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "106",
+  "incognito": "not_allowed",
+  "name": "Windows Skydive",
+  "version": "0.1.0",
+  "description": "Share a tab with your Windows Skydive MCP client to read page structure, visible text, links and image URLs.",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "action": {"default_title": "Share this tab with Windows Skydive"},
+  "background": {"service_worker": "worker.js"},
+  "icons": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"}
+}

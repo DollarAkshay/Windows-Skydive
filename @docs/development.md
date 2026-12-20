@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**Browser integration.** The offline workspace tests cover six-tool discovery, DOM argument checks, mock browser replies, Windows named pipe reconnection and registry command construction. Run `node --test tests/browser-worker.cjs` for mock Chrome events. The [synthetic fixture](../tests/dom.html) passed in isolated headless Edge with simulated focus. A test build of the desktop helper relayed two synthetic frames in both directions with a temporary pipe. No registry writes, store installation, live Chrome sharing, HCU input or Hermes connection were tested. See [browser packaging](browser.md).
+
 **Five-tool build.** Ten bridge and four desktop Rust unit tests passed. No live desktop or Hermes checks performed.
 
 **Desktop redesign, v0.1.1 working tree.** Five bridge tests and four desktop tests passed offline. The latter cover settings bounds, AX and GUI summaries, field omission, daily history, retention and pagination. A Node mock exercised the frontend with simulated Tauri responses. Real WebView2 rendering, clipboard, tray, HCU and desktop input remain unverified.
@@ -51,7 +53,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 ## Live check on an authorized test PC
 
 1. Confirm the target PC and use a disposable, unlocked desktop. Close sensitive windows. Follow the [installation steps](../README.md#prepare-the-target-pc). Start only one executable.
-2. Confirm Settings shows the selected adapter or loopback URL. In Hermes, check that tool discovery returns AX, system_info, screenshot, mouse and keyboard. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
+2. Confirm Settings shows the selected adapter or loopback URL. In Hermes, check that tool discovery returns AX, system_info, screenshot, mouse, keyboard and dom. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
 3. Ask for AX with `{"mode":"apps"}`. Observe a disposable window using its returned reference. Do not reuse a reference from another run.
 4. With authorization, list monitors and request each individually. Verify image dimensions and selected monitor before trying a disposable target.
 5. If input testing is authorized, use a blank unsaved editor. Type a short test string once and verify what appeared. Stop if the foreground window changes.

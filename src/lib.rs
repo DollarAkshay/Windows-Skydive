@@ -1,6 +1,7 @@
 //! Both the tray app and CLI run this bridge. Start at run_with_runtime for startup.
 //! For a single Hermes request, follow authorize -> handle -> exchange.
 
+pub mod dom;
 mod gui;
 pub mod indicators;
 
@@ -174,7 +175,7 @@ async fn handle(State(s): State<Bridge>, Json(q): Json<Value>) -> Response {
         "tools/call"
             if matches!(
                 q["params"]["name"].as_str(),
-                Some("AX" | "system_info" | "screenshot" | "mouse" | "keyboard")
+                Some("AX" | "system_info" | "screenshot" | "mouse" | "keyboard" | "dom")
             ) => {}
         "tools/call" => return error(-32602, "Unknown Skydive tool"),
         _ => return error(-32601, "Unsupported method"),
@@ -258,6 +259,7 @@ async fn exchange(
                 text_only_ax(schema);
             }
             tools.extend(gui::tools());
+            tools.push(dom::tool());
         }
         return Ok(response);
     }
@@ -449,9 +451,16 @@ pub async fn serve_desktop(
 
     // One loop owns both pipes. Finish each call before sending another so a click
     // or keystroke cannot overtake the observation that preceded it.
+    let mut browser = dom::listen().ok();
     let desktop = async {
         let mut frame = None;
-        while let Some((q, reply)) = rx.recv().await {
+        loop {
+            let Some((q, reply)) = (tokio::select! {
+                request = rx.recv() => request,
+                _ = async { browser.as_mut().unwrap().wait().await }, if browser.is_some() => continue,
+            }) else {
+                break;
+            };
             // Skip abandoned requests before sending them. Once sent, an action may
             // have reached Windows even if the HTTP client disconnects.
             if reply.is_closed() {
@@ -463,7 +472,9 @@ pub async fn serve_desktop(
             let mut pending = PendingCall((q["method"] == "tools/call").then_some(
                 |response: Option<&Value>| record(&q["params"], response, start.elapsed()),
             ));
-            let r = if q["method"] == "tools/call" && q["params"]["name"] != "AX" {
+            let r = if q["method"] == "tools/call" && q["params"]["name"] == "dom" {
+                Ok(dom::call(&q, browser.as_mut()).await)
+            } else if q["method"] == "tools/call" && q["params"]["name"] != "AX" {
                 Ok(gui::call(&q, &mut frame).await)
             } else {
                 let mut q = q.clone();

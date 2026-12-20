@@ -105,6 +105,7 @@ pub fn describe(params: &Value) -> (&'static str, String) {
     let args = &params["arguments"];
     let monitor = args["monitor"].as_u64().unwrap_or(1);
     match params["name"].as_str() {
+        Some("dom") => return ("System", "Read browser page".into()),
         Some("system_info") => return ("System", "Read system info".into()),
         Some("screenshot") => return ("Capture", format!("Monitor {monitor} · Screenshot")),
         Some("mouse" | "keyboard") => {
@@ -168,6 +169,10 @@ mod tests {
     use serde_json::json;
     #[test]
     fn native_tools_and_drag() {
+        assert_eq!(
+            describe(&json!({"name":"dom","arguments":{"selector":"#private"}})),
+            ("System", "Read browser page".into())
+        );
         assert_eq!(
             describe(&json!({"name":"screenshot","arguments":{"monitor":2}})),
             ("Capture", "Monitor 2 · Screenshot".into())

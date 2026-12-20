@@ -338,6 +338,35 @@ $('copyToken').onclick = async () => {
   clearTimeout(tokenCopyTimer);
   tokenCopyTimer = setTimeout(() => $('copyToken').textContent = 'Copy', 2000);
 };
+invoke('chrome_extension_id').then(id => {
+  if (!id) return;
+  $('chromeStatus').textContent = 'Copy the store link for one Chrome profile, or register for the whole PC with administrator approval. Then set up the native host for this user.';
+  $('copyStore').disabled = false;
+  $('connectChrome').disabled = false;
+  $('connectChrome').onclick = async () => {
+    try {
+      await invoke('connect_chrome');
+      $('chromeStatus').textContent = 'Native host registered for this Windows user. Start Skydive and click the extension on the tab to share.';
+    } catch (error) { notice(error); }
+  };
+  $('copyStore').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText('https://chromewebstore.google.com/detail/' + id);
+      showToast('Store link copied');
+    } catch (error) { notice(error); }
+  };
+  $('registerChrome').disabled = false;
+  $('registerChrome').onclick = async () => {
+    $('registerChrome').disabled = true;
+    try {
+      await invoke('register_chrome_extension');
+      $('chromeStatus').textContent = 'Registered on this PC. Restart Chrome and approve the extension in chrome://extensions.';
+    } catch (error) {
+      $('registerChrome').disabled = false;
+      notice(error);
+    }
+  };
+}).catch(notice);
 $('folder').onclick = () => invoke('open_logs').catch(notice);
 $('clear').onclick = () => $('confirm').hidden = false;
 $('cancel').onclick = () => $('confirm').hidden = true;

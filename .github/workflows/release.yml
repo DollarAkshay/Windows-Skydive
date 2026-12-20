@@ -23,6 +23,8 @@ jobs:
         run: cargo test --locked --workspace
 
       - name: Build portable EXE
+        env:
+          SKYDIVE_CHROME_EXTENSION_ID: ${{ vars.SKYDIVE_CHROME_EXTENSION_ID }}
         run: cargo build --locked --release -p windows-skydive-gui --features portable
 
       - name: Prepare EXE

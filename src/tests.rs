@@ -203,7 +203,14 @@ async fn preserves_ax_refs_and_advertises_native_gui() {
                     .collect();
                 assert_eq!(
                     names,
-                    ["AX", "system_info", "screenshot", "mouse", "keyboard"]
+                    [
+                        "AX",
+                        "system_info",
+                        "screenshot",
+                        "mouse",
+                        "keyboard",
+                        "dom"
+                    ]
                 );
             }
             1 => assert_eq!(result["content"][0]["text"], "r22 Search"),

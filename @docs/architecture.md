@@ -56,7 +56,9 @@ The 105-second deadline starts when the bridge exchanges the message with HCU. T
 
 ### Example of a safe diagnostic
 
-Discovery filters HCU down to AX and adds system_info, screenshot, mouse and keyboard schemas. Missing AX fails startup.
+Discovery filters HCU down to AX and adds system_info, screenshot, mouse, keyboard and dom schemas. Missing AX fails startup.
+
+The authenticated queue routes dom calls to [dom.rs](../src/dom.rs). The most recently started server publishes a random local named pipe name in its per-user configuration folder. Chrome launches the desktop EXE with the approved extension origin. [The native host](../desktop/src/chrome.rs) relays length-prefixed JSON between standard IO and that pipe. [The worker](../extension/worker.js) pins reads to the shared document ID. A lost connection or timeout fails the read without stopping HCU. History records a generic action.
 
 ## When state becomes invalid
 

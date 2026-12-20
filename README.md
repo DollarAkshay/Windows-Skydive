@@ -124,6 +124,16 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 
 </details>
 
+## Optional Chrome tab sharing
+
+The extension is pending Web Store publication. Builds without a Chrome Web Store ID disable setup.
+
+1. In **Settings → Google Chrome**, copy the store link and install in Chrome. Alternatively, **Register Chrome extension** requests administrator approval for machine-wide registration. Restart Chrome and enable the extension.
+2. Select **Set up native host** once per Windows user and again after moving the EXE. Start the server.
+3. Click the extension on a regular HTTP or HTTPS tab. The **ON** badge means Skydive can request page data. Click again to stop. Changing tabs or reloading ends sharing.
+
+Only share pages you trust your agent to read. Page text and URLs may contain private information. See [DOM queries and release steps](@docs/browser.md).
+
 ## MCP tools
 
 Start with `AX` when a control has an accessible name. For visual tasks, request a screenshot of the target monitor before using the mouse or keyboard.
@@ -132,6 +142,7 @@ Start with `AX` when a control has an accessible name. For visual tasks, request
 | --- | --- | --- |
 | `system_info` | Read selected system details | `{"fields":["monitors","cursor"]}` |
 | `AX` | List apps, observe a window, find a control or act on it | `{"mode":"apps"}` |
+| `dom` | Read a shared tab | `{"selector":"article img","properties":["currentSrc"]}` |
 | `screenshot` | Capture one monitor as a PNG | `{"monitor":2,"max_width":1920,"max_height":1080}` |
 | `mouse` | Click, double-click, move, drag or scroll | `{"monitor":2,"action":"click","x":640,"y":400}` |
 | `keyboard` | Type text or send a shortcut | `{"monitor":2,"action":"keypress","keys":["CTRL","L"],"return_screenshot":false}` |

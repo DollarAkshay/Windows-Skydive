@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<main><article id="post"><h2>Alpha</h2><a href="item"><img src="test.png" alt="shirt"></a></article><article><h2>Beta</h2></article></main>
+<script src="../extension/read.js"></script>
+<script>
+try {
+  // Synthetic fixture. Headless windows need not own the desktop focus.
+  document.hasFocus = () => true;
+  Object.defineProperty(document, 'visibilityState', {value:'visible'});
+  const check = (ok, message) => { if (!ok) throw Error(message); };
+  function read(args) {
+    const {text} = readPage(args);
+    check(text.length <= 12000, 'size');
+    const split = text.indexOf('\n');
+    return {meta: JSON.parse(text.slice(0,split)), data:text.slice(split+1)};
+  }
+  const tree = read({}).data;
+  check(tree.includes('<main><article id="post"><h2>Alpha</h2><a href='), 'nesting');
+  check(!tree.includes('script'), 'script');
+  document.querySelector('article').prepend('Direct');
+  const shallow = read({selector:'#post',includeChildren:false});
+  check(shallow.data === '<article id="post">Direct</article>', 'direct text only');
+  check(read({selector:'#post',includeChildren:true}).data.includes('<h2>Alpha</h2>'), 'nested HTML');
+  check(JSON.parse(read({selector:'#post',includeChildren:false,properties:['innerText']}).data).innerText.includes('Alpha'), 'browser property');
+  const image = read({selector:'main > article#post a img',properties:['currentSrc','alt']});
+  const row = JSON.parse(image.data);
+  check(row.currentSrc.endsWith('/test.png') && row.alt === 'shirt', 'image');
+  const titles = {selector:'article h2',properties:['innerText'],limit:1};
+  const first = read(titles);
+  check(first.meta.matches === 2 && JSON.parse(first.data).innerText === 'Alpha','text');
+  check(JSON.parse(read({...titles,...first.meta.next}).data).innerText === 'Beta','offset');
+  check(readPage({selector:'['}).error,'bad CSS');
+  const long = document.createElement('p');
+  long.textContent = '😀ABC'.repeat(6600);
+  document.body.append(long);
+  for (const properties of [undefined,['innerText']]) {
+    let next = {}, output = '';
+    for (let i=0; next && i<10; i++) {
+      const result = read({selector:'p',properties,...next});
+      next = result.meta.next;
+      output += result.data;
+    }
+    check(output === (properties ? JSON.stringify({innerText:long.innerText}) : long.outerHTML),'continuation');
+  }
+  document.hasFocus = () => false;
+  check(readPage({}).error,'focus');
+  document.body.textContent = 'DOM_TEST_PASS';
+} catch (error) {document.body.textContent = 'DOM_TEST_FAIL ' + error.message;}
+</script>
