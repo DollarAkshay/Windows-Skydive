@@ -21,7 +21,7 @@ The folder name `GUI-Owl-MCP` is a compatibility choice. Renaming it silently wo
 
 **Input.** HCU provides AX. [Native GUI](../src/gui.rs) owns four native schemas and [Windows calls](../src/gui/windows.rs).
 
-**Output.** AX returns text. system_info returns requested metadata. Native tools return a PNG with scale factors or a text acknowledgement when input skips capture via `return_screenshot: false`.
+**Output.** AX returns text. system_info returns requested metadata. Keep clipboard opt-in in [fields](../src/gui.rs) and log only the action in [summary.rs](../desktop/src/summary.rs). Test with synthetic UTF-16. Native tools return a PNG with scale factors or a text acknowledgement when input skips capture via `return_screenshot: false`.
 
 Keep the HTTP allowlist, native GUI and [dom schema](../src/dom.rs) in sync. Only AX needs HCU. Check [the extension reader](../extension/read.js) against [the synthetic page](../tests/dom.html). Chrome launch and registry code lives in [chrome.rs](../desktop/src/chrome.rs). Follow [browser release steps](browser.md) when changing the Web Store build.
 - **Updating HCU** requires a matched set of runtime files. Record the upstream version or commit used for the live check. Compare the actual `tools/list` schemas before changing example arguments. The bridge does not pin an HCU version in Cargo.
@@ -51,7 +51,7 @@ For a lifecycle change, simulate a closed pipe and a mismatched response ID. On 
 
 ## Build and distribution
 
-[Cargo.toml](../Cargo.toml) defines the CLI package and workspace. [desktop/Cargo.toml](../desktop/Cargo.toml) names the tray package and depends on the root library by path. [desktop/build.rs](../desktop/build.rs) runs the Tauri build. [Cargo.lock](../Cargo.lock) records dependency resolution.
+[Cargo.toml](../Cargo.toml) defines the CLI package and workspace. [desktop/Cargo.toml](../desktop/Cargo.toml) names the tray package and depends on the root library by path. [desktop/build.rs](../desktop/build.rs) runs the Tauri build. [Cargo.lock](../Cargo.lock) records dependency resolution. Local releases and the tag workflow use [build-release.ps1](../build-release.ps1) to replace the portable EXE and its checksum in `dist/`.
 
 When changing versions, compare both manifests, the Tauri version and the MCP version emitted by the library. When renaming, also check Rust crate imports, client and server identity, window and tray labels, [the icon](../desktop/icons/icon.ico), package names and the [release handoff](development.md#release-handoff). A successful CLI build alone misses the embedded frontend.
 

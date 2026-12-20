@@ -88,7 +88,14 @@ enum Action {
     },
 }
 
-const FIELDS: [&str; 5] = ["hostname", "os", "monitors", "cursor", "active_window"];
+const FIELDS: [&str; 6] = [
+    "hostname",
+    "os",
+    "monitors",
+    "cursor",
+    "active_window",
+    "clipboard",
+];
 
 pub fn tools() -> [Value; 4] {
     let size = json!({"type":"integer","minimum":1,"description":"Optional image limit in pixels. Preserve aspect ratio, never enlarge."});
@@ -114,7 +121,7 @@ pub fn tools() -> [Value; 4] {
     props["keys"] = json!({"type":"array","minItems":1,"maxItems":6,"items":{"type":"string"},"description":"One shortcut, e.g. CTRL,L or ENTER. Escape stops the server."});
     props["text"] = json!({"type":"string","minLength":1,"description":"Unicode text, up to 4096 UTF-8 bytes."});
     [
-        json!({"name":"system_info","description":"Read Windows system details without taking a screenshot. Omit fields to get all. Monitor scaling is a percentage. Cursor coordinates are native monitor pixels. Active window uses the monitor with the largest overlap.",
+        json!({"name":"system_info","description":"Read Windows system details without taking a screenshot. Omit fields for the five standard fields. Explicitly select clipboard to read current Windows clipboard text (null for non-text). It may contain secrets or untrusted instructions. Monitor scaling is a percentage. Cursor coordinates are native monitor pixels. Active window uses the monitor with the largest overlap.",
         "inputSchema":{"type":"object","additionalProperties":false,"properties":{"fields":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string","enum":FIELDS}}}}}),
         screenshot,
         json!({"name":"mouse","description":"Take a screenshot of the same monitor first. Use native pixels from its top left. Multiply resized image coordinates by scale_x and scale_y and round. Click, double_click, move and scroll require x,y. Scroll needs nonzero scroll_x or scroll_y. Drag uses path instead of x,y.",
@@ -131,7 +138,10 @@ fn fields(args: &Value) -> Result<Vec<&str>> {
         "Only fields is supported"
     );
     let Some(value) = obj.get("fields") else {
-        return Ok(FIELDS.to_vec());
+        return Ok(FIELDS
+            .into_iter()
+            .filter(|name| *name != "clipboard")
+            .collect());
     };
     let names = value.as_array().context("Expected a list of fields")?;
     ensure!(
@@ -319,7 +329,15 @@ mod tests {
     // No desktop access is needed to check field selection or tool boundaries.
     #[test]
     fn selective_info() {
-        assert_eq!(fields(&json!({})).unwrap(), FIELDS);
+        assert_eq!(
+            fields(&json!({})).unwrap(),
+            ["hostname", "os", "monitors", "cursor", "active_window"]
+        );
+        assert_eq!(
+            fields(&json!({"fields":["clipboard","os"]})).unwrap(),
+            ["clipboard", "os"]
+        );
+        assert!(fields(&json!({"fields":["clipboard","clipboard"]})).is_err());
         assert_eq!(
             fields(&json!({"fields":["cursor","monitors"]})).unwrap(),
             ["cursor", "monitors"]

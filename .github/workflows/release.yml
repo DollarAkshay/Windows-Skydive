@@ -23,12 +23,7 @@ jobs:
         run: cargo test --locked --workspace
 
       - name: Build portable EXE
-        env:
-          SKYDIVE_CHROME_EXTENSION_ID: ${{ vars.SKYDIVE_CHROME_EXTENSION_ID }}
-        run: cargo build --locked --release -p windows-skydive-gui --features portable
-
-      - name: Prepare EXE
-        run: Copy-Item target/release/windows-skydive-gui.exe Windows-Skydive.exe
+        run: ./build-release.ps1
 
       - name: Write changelog from commit titles
         shell: pwsh
@@ -49,6 +44,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           draft: false
-          files: Windows-Skydive.exe
+          files: dist/Windows-Skydive.exe
           fail_on_unmatched_files: true
           body_path: release-notes.md

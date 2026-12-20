@@ -338,32 +338,23 @@ $('copyToken').onclick = async () => {
   clearTimeout(tokenCopyTimer);
   tokenCopyTimer = setTimeout(() => $('copyToken').textContent = 'Copy', 2000);
 };
-invoke('chrome_extension_id').then(id => {
-  if (!id) return;
-  $('chromeStatus').textContent = 'Copy the store link for one Chrome profile, or register for the whole PC with administrator approval. Then set up the native host for this user.';
-  $('copyStore').disabled = false;
-  $('connectChrome').disabled = false;
-  $('connectChrome').onclick = async () => {
+invoke('browser_setup').then(id => {
+  const status = $('browserStatus');
+  const button = $('installBrowser');
+  $('storeUrl').textContent = 'https://chromewebstore.google.com/detail/' + id;
+  button.disabled = false;
+  button.onclick = async () => {
+    button.disabled = true;
+    status.textContent = 'Setting up browser integration…';
     try {
-      await invoke('connect_chrome');
-      $('chromeStatus').textContent = 'Native host registered for this Windows user. Start Skydive and click the extension on the tab to share.';
-    } catch (error) { notice(error); }
-  };
-  $('copyStore').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText('https://chromewebstore.google.com/detail/' + id);
-      showToast('Store link copied');
-    } catch (error) { notice(error); }
-  };
-  $('registerChrome').disabled = false;
-  $('registerChrome').onclick = async () => {
-    $('registerChrome').disabled = true;
-    try {
-      await invoke('register_chrome_extension');
-      $('chromeStatus').textContent = 'Registered on this PC. Restart Chrome and approve the extension in chrome://extensions.';
+      status.textContent = await invoke('install_browser_extension');
+      button.textContent = 'Repair setup';
     } catch (error) {
-      $('registerChrome').disabled = false;
-      notice(error);
+      status.textContent = String(error);
+      button.textContent = 'Retry setup';
+    } finally {
+      $('storeFallback').hidden = false;
+      button.disabled = false;
     }
   };
 }).catch(notice);

@@ -170,12 +170,14 @@
 <div class="tools"><button id="single" class="secondary">Preview toast</button>
 <button id="burst" class="secondary">Play toast burst</button></div>
 </div>
-<h3>Google Chrome</h3>
+<h3>Chromium browser extension (optional)</h3>
 <div class="panel config">
-<p id="chromeStatus" role="status">This build has no Chrome Web Store ID.</p>
-<div class="tools"><button type="button" class="secondary" id="registerChrome" disabled>Register Chrome extension</button>
-<button type="button" class="secondary" id="copyStore" disabled>Copy store link</button>
-<button type="button" class="secondary" id="connectChrome" disabled>Set up native host</button></div>
+<div class="spread">
+<p>Allow your AI agent to read webpage content, links and images directly. Skydive configures the Windows Registry, and you choose which browsers to enable the extension in.</p>
+<button type="button" id="installBrowser" disabled>Set up extension</button>
+</div>
+<p id="browserStatus" role="status"></p>
+<p id="storeFallback" hidden>For manual installation, copy this link into your browser.<br><code id="storeUrl"></code></p>
 </div>
 <h3>Activity history</h3>
 <div class="panel config">

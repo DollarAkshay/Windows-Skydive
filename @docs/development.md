@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**Chromium setup and clipboard.** 30 offline Rust tests and three mocked browser worker tests passed. Mocked Settings calls covered success and cancellation. Clipboard tests used synthetic UTF-16 and verified default exclusion. The portable build contains the dashboard ID and the single-button frontend. Its native host relayed two synthetic messages through a temporary pipe. Windows registry installation, live clipboard access, browser approval and a real browser-to-Hermes session remain unverified.
+
 **Browser integration.** The offline workspace tests cover six-tool discovery, DOM argument checks, mock browser replies, Windows named pipe reconnection and registry command construction. Run `node --test tests/browser-worker.cjs` for mock Chrome events. The [synthetic fixture](../tests/dom.html) passed in isolated headless Edge with simulated focus. A test build of the desktop helper relayed two synthetic frames in both directions with a temporary pipe. No registry writes, store installation, live Chrome sharing, HCU input or Hermes connection were tested. See [browser packaging](browser.md).
 
 **Five-tool build.** Ten bridge and four desktop Rust unit tests passed. No live desktop or Hermes checks performed.
@@ -86,18 +88,16 @@ The user pushes the commits and tag. Codex never pushes either. Pushing the vers
 The portable build reads the four entries at the root of the tracked `bin/hcu.zip` with Windows tar.exe. Keep the same four filenames when replacing the archive. No loose files are needed. To build from an unpacked copy instead, set `HCU_RUNTIME_DIR` to the directory containing the same four entries.
 
 ```powershell
-cargo build --locked --release -p windows-skydive-gui --features portable
-New-Item -ItemType Directory -Force dist
-Copy-Item target\release\windows-skydive-gui.exe dist\Windows-Skydive.exe
+.\build-release.ps1
 ```
 
-Copy the output immediately. An ordinary desktop build writes the same target filename without the payload. Distribute only the portable EXE. For an extraction-only test, start it with `--prepare-runtime` and a disposable child-process LOCALAPPDATA. Expect exit code zero and compare the four extracted files with the inputs using Get-FileHash. Repeat to verify unchanged timestamps, then damage a disposable copy and verify recovery. This test exits before the tray or server starts.
+The script replaces `dist/Windows-Skydive.exe` and refreshes `dist/SHA256SUMS.txt` after a successful build. An ordinary desktop build writes the same target filename without the payload. Distribute only the portable EXE. For an extraction-only test, start it with `--prepare-runtime` and a disposable child-process LOCALAPPDATA. Expect exit code zero and compare the four extracted files with the inputs using Get-FileHash. Repeat to verify unchanged timestamps, then damage a disposable copy and verify recovery. This test exits before the tray or server starts.
 
 The initial portable release passed those checks and the four workspace tests. Desktop input and real Hermes connectivity still require an authorized live check.
 
 ### Standard build
 
-Package the two release executables and README together. Keep HCU binaries and local state outside the archive. Record the commit, tested HCU version, checks performed and any untested behavior in the handoff. The initial bridge tests use mocks. Treat real PC compatibility as unverified until a live check is recorded.
+Distribute the portable `dist/Windows-Skydive.exe` only. Keep loose HCU binaries and local state out of releases. Record the commit, tested HCU version, checks performed and any untested behavior in the handoff. The initial bridge tests use mocks. Treat real PC compatibility as unverified until a live check is recorded.
 
 ## Indicator checks
 

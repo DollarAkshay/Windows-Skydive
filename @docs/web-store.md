@@ -18,7 +18,7 @@ Read the page content of a tab the user shares with their Windows Skydive MCP cl
 
 ## Reviewer test steps
 
-Provide a Windows build configured with the listing ID, the setup guide, and an authorized MCP test client. Start Skydive, configure the native host, open a regular test page and click the extension. Call dom with an empty object, then with a CSS selector. Verify the result. Click again and confirm that a new read fails until sharing resumes.
+Provide a Windows build configured with the listing ID, the setup guide, and an authorized MCP test client. Start Skydive, select Set up extension in Chromium browser extension, open a regular test page and click the extension. Call dom with an empty object, then with a CSS selector. Verify the result. Click again and confirm that a new read fails until sharing resumes.
 
 ## Privacy disclosure for review
 

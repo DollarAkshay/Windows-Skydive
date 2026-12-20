@@ -106,6 +106,13 @@ pub fn describe(params: &Value) -> (&'static str, String) {
     let monitor = args["monitor"].as_u64().unwrap_or(1);
     match params["name"].as_str() {
         Some("dom") => return ("System", "Read browser page".into()),
+        Some("system_info")
+            if args["fields"]
+                .as_array()
+                .is_some_and(|fields| fields.iter().any(|field| field == "clipboard")) =>
+        {
+            return ("System", "Read clipboard text".into());
+        }
         Some("system_info") => return ("System", "Read system info".into()),
         Some("screenshot") => return ("Capture", format!("Monitor {monitor} · Screenshot")),
         Some("mouse" | "keyboard") => {
@@ -169,6 +176,10 @@ mod tests {
     use serde_json::json;
     #[test]
     fn native_tools_and_drag() {
+        assert_eq!(
+            describe(&json!({"name":"system_info","arguments":{"fields":["os","clipboard"]}})),
+            ("System", "Read clipboard text".into())
+        );
         assert_eq!(
             describe(&json!({"name":"dom","arguments":{"selector":"#private"}})),
             ("System", "Read browser page".into())

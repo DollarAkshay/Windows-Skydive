@@ -35,7 +35,7 @@ After MCP initialization, Hermes can list windows with this POST body. Even a wi
 
 - `authorize` checks the exact host and port, rejects requests carrying Origin and compares the bearer credential. `handle` answers initialization and ping locally and acknowledges notifications. It forwards discovery and calls to AX or the four native tools only.
 - The queue holds one pending call. AX uses exchange over the HCU pipes. GUI uses src/gui.rs and src/gui/windows.rs in a blocking worker. Stop signals cancellation, including during drags.
-- AX provides text. system_info returns selected metadata without changing the last observation. screenshot, mouse and keyboard share one display and focus record. Optional image bounds affect only the returned PNG. With `return_screenshot: false`, input returns text immediately and keeps the prior focus and display checks. Each call still records one activity. Only display and focus metadata survive between GUI requests.
+- AX provides text. system_info returns selected metadata without changing the last observation. Only an explicit clipboard field reads Windows Unicode text. The worker closes the clipboard before returning and activity history omits the contents. screenshot, mouse and keyboard share one display and focus record. Optional image bounds affect only the returned PNG. With `return_screenshot: false`, input returns text immediately and keeps the prior focus and display checks. Each call still records one activity. Only display and focus metadata survive between GUI requests.
 
 ## Protocol behavior
 

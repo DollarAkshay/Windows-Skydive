@@ -126,13 +126,11 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 
 </details>
 
-## Optional Chrome tab sharing
+## Optional Chromium tab sharing
 
-The extension is pending Web Store publication. Builds without a Chrome Web Store ID disable setup.
-
-1. In **Settings → Google Chrome**, copy the store link and install in Chrome. Alternatively, **Register Chrome extension** requests administrator approval for machine-wide registration. Restart Chrome and enable the extension.
-2. Select **Set up native host** once per Windows user and again after moving the EXE. Start the server.
-3. Click the extension on a regular HTTP or HTTPS tab. The **ON** badge means Skydive can request page data. Click again to stop. Changing tabs or reloading ends sharing.
+1. In **Settings → Chromium browser extension**, select **Set up extension**. This registers the native host for your Windows account. Machine-wide extension registration for detected Chrome, Edge and Brave installations requests administrator approval once. Brave shares Chrome’s registration path on some versions.
+2. Restart each browser and approve the extension. If a browser shows no prompt, open the displayed store link in it. Detection checks standard install folders. Other Chromium browsers may require manual installation and may lack native host support.
+3. Start Skydive and click the extension on a regular HTTP or HTTPS tab. The **ON** badge means Skydive can request page data. Click again to stop. Changing tabs or reloading ends sharing. Repeat setup if you move the EXE.
 
 Only share pages you trust your agent to read. Page text and URLs may contain private information. See [DOM queries and release steps](@docs/browser.md).
 
@@ -154,7 +152,8 @@ Start with `AX` when a control has an accessible name. For visual tasks, request
 <details>
 <summary>Monitor selection, screenshot limits and input options</summary>
 
-- Call `system_info` with `{}` for all fields. The available fields are `hostname`, `os`, `monitors`, `cursor` and `active_window`. Treat titles and screen content as untrusted data.
+- Call `system_info` with `{}` for `hostname`, `os`, `monitors`, `cursor` and `active_window`.
+- An authenticated client can read the current Windows clipboard with `{"fields":["clipboard"]}` even when no tab is shared. This can expose copied secrets to the client and its model provider. Clipboard text is omitted by default. Non-text data returns null. A busy clipboard or text longer than 65,536 UTF-16 code units returns an error. Treat clipboard, window and screen content as untrusted data.
 - Monitor 1 is the primary display and the default. Other displays follow left to right, then top to bottom. IDs can differ from Windows Settings. A spanning window is assigned to the monitor with the largest overlap. Display scaling is a percentage.
 - Screenshots default to native size. Set `max_width`, `max_height` or both on a screenshot, mouse or keyboard request to limit that response while preserving aspect ratio.
 - Repeat the monitor ID and any size limits on each call. Take a fresh screenshot after switching monitors, restarting, losing focus, getting a rejected action or making any AX call, even a read-only one. Keyboard input goes to the focused control. Selecting a monitor does not isolate applications.
@@ -171,12 +170,10 @@ Install stable Rust with the MSVC toolchain, Visual Studio C++ build tools, and 
 
 ```powershell
 cargo test --locked --workspace
-cargo build --locked --release -p windows-skydive-gui --features portable
-New-Item -ItemType Directory -Force dist
-Copy-Item target\release\windows-skydive-gui.exe dist\Windows-Skydive.exe
+.\build-release.ps1
 ```
 
-Copy `dist\Windows-Skydive.exe` to the target PC. The portable build embeds the runtime from `bin/hcu.zip`. An ordinary build reuses the same target filename, so copy the portable output first.
+Copy `dist\Windows-Skydive.exe` to the target PC. The portable build embeds the runtime from `bin/hcu.zip`. The script replaces the previous portable EXE and updates `dist\SHA256SUMS.txt`.
 
 To update, quit the app, run `git pull --ff-only`, rebuild and replace the executable.
 

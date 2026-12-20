@@ -378,6 +378,49 @@ pub(super) fn input(a: Action, f: &Frame, cancel: &std::sync::atomic::AtomicBool
     }
 }
 
+fn clipboard_string(units: &[u16]) -> Result<String> {
+    let end = units
+        .iter()
+        .position(|&c| c == 0)
+        .context("Clipboard text is too long or missing its terminator")?;
+    Ok(String::from_utf16_lossy(&units[..end]))
+}
+
+fn clipboard_text() -> Result<Value> {
+    use windows_sys::Win32::System::{DataExchange::*, Memory::*};
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe {
+        ensure!(
+            OpenClipboard(null_mut()) != 0,
+            "Windows clipboard is busy or unavailable"
+        );
+        let result = (|| {
+            if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 {
+                return Ok(Value::Null);
+            }
+            let handle = GetClipboardData(CF_UNICODETEXT);
+            ensure!(!handle.is_null(), "Cannot read clipboard text");
+            // Windows owns the handle. Bound the scan and copy before unlocking it.
+            let len = (GlobalSize(handle) / 2).min(65537);
+            let data = GlobalLock(handle).cast::<u16>();
+            ensure!(!data.is_null(), "Cannot lock clipboard text");
+            let text = clipboard_string(std::slice::from_raw_parts(data, len));
+            GlobalUnlock(handle);
+            text.map(Value::String)
+        })();
+        CloseClipboard();
+        result
+    }
+}
+
+#[test]
+fn clipboard_text_stops_at_terminator() {
+    let units: Vec<_> = "Hello 🌍\r\nsecond\0unused".encode_utf16().collect();
+    assert_eq!(clipboard_string(&units).unwrap(), "Hello 🌍\r\nsecond");
+    assert_eq!(clipboard_string(&[0]).unwrap(), "");
+    assert!(clipboard_string(&[65; 128]).is_err());
+}
+
 // Query the display layout only for fields that need monitor IDs.
 pub(super) fn system_info(selected: &[&str]) -> Result<Value> {
     use windows_sys::{
@@ -395,6 +438,7 @@ pub(super) fn system_info(selected: &[&str]) -> Result<Value> {
     let mut result = json!({});
     for &field in selected {
         result[field]=match field{
+            "clipboard"=>clipboard_text()?,
             "hostname"=>{
                 let mut buf=[0u16;256];
                 let mut n=buf.len() as u32;
