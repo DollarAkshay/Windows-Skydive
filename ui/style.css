@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-body{margin:0;background:#18181b}
-.shell{display:flex;height:100vh;background:#18181b;color:#fafafa;overflow:hidden;font:13px "Segoe UI",Arial,sans-serif;color-scheme:dark}
+body{margin:0;background:#18181b;--ui-scale:1;zoom:var(--ui-scale);container-type:inline-size}
+.shell{display:flex;height:calc(100vh / var(--ui-scale));background:#18181b;color:#fafafa;overflow:hidden;font:13px "Segoe UI",Arial,sans-serif;color-scheme:dark}
 .shell aside{width:150px;background:#111113;border-right:1px solid #303036;padding:20px 11px;display:flex;flex-direction:column}
 .brand{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;margin:0 2px 34px}
 .brand svg{flex-shrink:0;filter:drop-shadow(0 0 2px #c026ed40)}
@@ -43,6 +43,7 @@ body{margin:0;background:#18181b}
 .filter.active{background:#402650;color:#efbaff;border-color:#77428b}
 .config{padding:18px;margin-top:12px}
 .config input{background:#161619;border:1px solid #484850;border-radius:6px;color:white;padding:8px;width:80px}
+#startAtLogin{width:18px;height:18px;accent-color:#7938ba;cursor:pointer}
 .config input:disabled{opacity:.5}
 .line{height:1px;background:#38383e;margin:20px 0}
 .endpoint{display:flex;align-items:center;gap:8px;margin-top:10px}
@@ -76,10 +77,10 @@ main>section{flex-shrink:0}
 #confirm{margin-top:12px}
 #saved{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#30243e;color:#faf6ff;border:1px solid #865ab0;border-radius:9px;padding:10px 18px;box-shadow:0 4px 16px #0005;pointer-events:none;font:14px "Segoe UI",sans-serif}
 .pager{color:#c6bdce;font-size:12px}
-#entries{max-height:calc(100vh - 370px);min-height:90px;overflow:auto}
+#entries{max-height:calc(100vh / var(--ui-scale) - 370px);min-height:90px;overflow:auto}
 #logs .panel{min-height:120px}
 .time small{display:block;margin-top:3px}
-@media(max-width:700px){.shell aside{width:130px}.shell main{padding:18px 14px}.brand{font-size:16px}.server{flex-wrap:wrap}}
+@container(max-width:700px){.shell aside{width:130px}.shell main{padding:18px 14px}.brand{font-size:16px}.server{flex-wrap:wrap}}
 .time small{font-size:10px}
 #endpoint,#secret{user-select:text;text-align:left}
 .config label.spread{margin:6px 0}
@@ -91,3 +92,24 @@ main>section{flex-shrink:0}
 #storeUrl{user-select:text;overflow-wrap:anywhere}
 #browserStatus:empty{display:none}
 #installBrowser{flex-shrink:0;border-style:solid;border-width:1px;border-radius:7px;padding:9px 14px;font-weight:600}
+
+@container(max-width:560px){
+  .shell{flex-direction:column}
+  .shell aside{width:100%;padding:6px 10px;border-bottom:1px solid #303036}
+  .brand,.sidefoot{display:none}
+  .navs{display:flex;justify-content:space-around}
+  .nav{gap:5px;padding:8px}
+  .shell main{padding:14px}
+  .config,.hero{padding:12px}
+  .config .spread,.endpoint,footer{flex-wrap:wrap}
+  .endpoint code{flex-basis:100%}
+  #network{max-width:100%}
+  .entry{grid-template-columns:70px 1fr auto}
+  .entry .summary{grid-column:1/-1;grid-row:2}
+  .tablehead{display:none}
+  #entries{max-height:none}
+}
+@container(max-width:360px){
+  .nav svg{display:none}
+  .sectionhead,.hero .spread{flex-wrap:wrap}
+}

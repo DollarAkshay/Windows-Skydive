@@ -34,6 +34,7 @@ Test negative origins, bounds, PNG dimensions and discovery in Rust. Live monito
 
 | Input | Current behavior | Change risk |
 | --- | --- | --- |
+| `start_at_login` | [startup.rs](../desktop/src/startup.rs) reads or changes the current user's Run entry. | Check quoted paths, toggling, and that manual launches stay stopped. |
 | `control` | JS polls every 900 ms and reads phase, endpoint, uptime, settings and log revision. Start and Stop use phase. | Keep the JS phase names in sync with Rust. Check Start, cancellation, bind failure and Stop. |
 | `save` | Dropdowns save on selection. Text and number fields save on change when focus leaves the field or Enter is pressed. The UI shows a toast after Rust saves the settings. Rust validates the port and retention. The GUI passes the network and port to `serve_desktop`. | Check the endpoint, Host and YAML match. Check localhost defaults, older Tailscale settings and custom addresses in the single-select dropdown. |
 | `history`, `clear_logs`, `open_logs` | [activity.rs](../desktop/src/activity.rs) owns daily files. [summary.rs](../desktop/src/summary.rs) describes requests. | Check redaction, pagination, outcome handling and retention using synthetic data. |
@@ -63,4 +64,4 @@ When changing versions, compare both manifests, the Tauri version and the MCP ve
 
 ## Cursor and activity indicators
 
-Check the start and finish events in src/lib.rs, privacy rules in src/indicators.rs and drawing in src/indicators/render.rs. Keep the helper entry point ahead of Tauri initialization and runtime extraction. ToastSettings in src/indicators.rs stores toast_corner, toast_size and toast_ms. The desktop flattens these into settings.json. The existing toast_size key controls activity scale for toasts, glow and ripples. Check preview_toast, bearer_token and their handlers in ui/app.js when editing Settings. Verify old settings still default to bottom left.
+Check the start and finish events in src/lib.rs, privacy rules in src/indicators.rs and drawing in src/indicators/render.rs. Keep the helper entry point ahead of Tauri initialization and runtime extraction. ToastSettings in src/indicators.rs stores toast_corner, toast_size and toast_ms. The desktop flattens these into settings.json. The existing toast_size key controls UI scale for the app, toasts, glow and ripples. Check the compact navigation in ui/style.css at 200% in a 620 × 500 window. Check preview_toast, bearer_token and their handlers in ui/app.js when editing Settings. Verify old settings still default to bottom left.

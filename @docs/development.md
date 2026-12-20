@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**Windows sign-in.** The offline Rust test checks quoting and Unicode paths. A mocked Settings check covered enabling, reloading, recovering from a denied change and disabling. Registry writes, real Windows sign-in, delayed adapter availability and live desktop control remain untested.
+
 **Chromium setup and clipboard.** 30 offline Rust tests and three mocked browser worker tests passed. Mocked Settings calls covered success and cancellation. Clipboard tests used synthetic UTF-16 and verified default exclusion. The portable build contains the dashboard ID and the single-button frontend. Its native host relayed two synthetic messages through a temporary pipe. Windows registry installation, live clipboard access, browser approval and a real browser-to-Hermes session remain unverified.
 
 **Browser integration.** The offline workspace tests cover six-tool discovery, DOM argument checks, mock browser replies, Windows named pipe reconnection and registry command construction. Run `node --test tests/browser-worker.cjs` for mock Chrome events. The [synthetic fixture](../tests/dom.html) passed in isolated headless Edge with simulated focus. A test build of the desktop helper relayed two synthetic frames in both directions with a temporary pipe. No registry writes, store installation, live Chrome sharing, HCU input or Hermes connection were tested. See [browser packaging](browser.md).

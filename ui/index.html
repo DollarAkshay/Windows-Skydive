@@ -107,6 +107,10 @@
 <section id="settings" hidden>
 <h1>Settings</h1>
 <p class="subtitle">Manage your server connection.</p>
+<h3>Startup</h3>
+<div class="panel config">
+<label class="spread">Start Skydive and the server at Windows sign-in<input id="startAtLogin" type="checkbox" disabled></label>
+</div>
 <h3>Network</h3>
 <div class="panel config">
 <div class="spread">
@@ -149,13 +153,13 @@
 <p>Copy the token alone. For a custom header, use <b>Authorization: Bearer &lt;token&gt;</b>.</p>
 <p class="note" id="portNote">Stop the server to change the network or port.</p>
 </div>
-<h3>Activity UI Settings</h3>
+<h3>Appearance</h3>
 <div class="panel config">
-<label class="spread">Activity UI scale<select id="toastSize">
+<label class="spread">UI scale<select id="uiScale">
 <option value="100">100%</option><option value="125" selected>125%</option>
 <option value="150">150%</option><option value="175">175%</option><option value="200">200%</option>
 </select></label>
-<p>Scales notifications, the monitor glow and click ripples.</p>
+<p>Scales the app, notifications, monitor glow and click ripples.</p>
 <label class="spread">Toast position
 <select id="toastCorner" aria-label="Toast position">
 <option value="bottom_left">Bottom left</option>

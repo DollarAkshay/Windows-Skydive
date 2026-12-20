@@ -5,6 +5,7 @@ mod portable;
 
 mod activity;
 mod chrome;
+mod startup;
 mod summary;
 use activity::Log;
 use serde_json::{Value, json};
@@ -56,6 +57,39 @@ struct Server {
 type Control = Arc<Mutex<Server>>;
 
 impl Server {
+    fn start(&mut self, shared: Control, login: bool) {
+        let (tx, rx) = oneshot::channel();
+        self.stop = Some(tx);
+        self.phase = "Starting";
+        self.error.clear();
+        let port = self.settings.port;
+        let network = self.settings.network.clone();
+
+        let log = self.log.clone();
+        tauri::async_runtime::spawn(async move {
+            let result = tokio::select! {
+                biased;
+                _=rx=>Ok(()),
+                res=run(shared.clone(),port,network,log.clone(),login)=>res,
+            };
+            let mut server = shared.lock().unwrap();
+            server.stop = None;
+            server.started = None;
+            server.endpoint = None;
+            match result {
+                Ok(()) => {
+                    server.phase = "Stopped";
+                    log.append("System", "Server stopped", "OK", None);
+                }
+                Err(message) => {
+                    server.phase = "Error";
+                    server.error = message;
+                    log.append("System", "Server error", "Failed", None);
+                }
+            }
+        });
+    }
+
     fn stop(&mut self) {
         if let Some(tx) = self.stop.take() {
             self.phase = "Stopping";
@@ -76,12 +110,28 @@ fn runtime() -> std::io::Result<PathBuf> {
     Ok(std::env::current_exe()?.parent().unwrap().join("bin"))
 }
 
-async fn run(state: Control, port: u16, network: String, log: Log) -> Result<(), String> {
+async fn run(
+    state: Control,
+    port: u16,
+    network: String,
+    log: Log,
+    login: bool,
+) -> Result<(), String> {
     #[cfg(feature = "portable")]
     let dir = portable::prepare();
     #[cfg(not(feature = "portable"))]
     let dir = runtime();
     let dir = dir.map_err(|_| "Cannot prepare the HCU runtime.")?;
+    // A VPN adapter may appear after Windows launches the tray app. Wait only
+    // before starting HCU, with the same cancellation path as a manual start.
+    if login && network != "local" && !network.starts_with("custom:") {
+        for _ in 0..60 {
+            if network::address(&network).is_ok() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    }
     let ready = |url| {
         let mut server = state.lock().unwrap();
         if server.phase == "Starting" {
@@ -164,38 +214,7 @@ fn control(
 ) -> Result<Value, String> {
     let mut server = state.lock().unwrap();
     match action {
-        "start" if !server.active() => {
-            let (tx, rx) = oneshot::channel();
-            server.stop = Some(tx);
-            server.phase = "Starting";
-            server.error.clear();
-            let port = server.settings.port;
-            let network = server.settings.network.clone();
-            let shared = state.inner().clone();
-            let log = server.log.clone();
-            tauri::async_runtime::spawn(async move {
-                let result = tokio::select! {
-                    biased;
-                    _=rx=>Ok(()),
-                    res=run(shared.clone(),port,network,log.clone())=>res,
-                };
-                let mut server = shared.lock().unwrap();
-                server.stop = None;
-                server.started = None;
-                server.endpoint = None;
-                match result {
-                    Ok(()) => {
-                        server.phase = "Stopped";
-                        log.append("System", "Server stopped", "OK", None);
-                    }
-                    Err(message) => {
-                        server.phase = "Error";
-                        server.error = message;
-                        log.append("System", "Server error", "Failed", None);
-                    }
-                }
-            });
-        }
+        "start" if !server.active() => server.start(state.inner().clone(), false),
         "save" => {
             let next = settings
                 .filter(Settings::valid)
@@ -261,6 +280,12 @@ fn main() {
         return;
     }
 
+    let login = std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--start-at-login");
+    if login && !startup::start_at_login(None).unwrap_or(false) {
+        return;
+    }
     let path = data_dir().join("settings.json");
     let mut error = String::new();
     let settings = match fs::read(&path) {
@@ -285,7 +310,7 @@ fn main() {
         }
     });
     #[cfg(feature = "portable")]
-    {
+    if !login {
         // Portable builds can extract and verify the bundled files without opening
         // the tray or starting the server. Packaging checks use --prepare-runtime.
         let prepared = portable::prepare();
@@ -300,6 +325,11 @@ fn main() {
         }
     }
 
+    let mut context = tauri::generate_context!();
+    let auto_start = login && error.is_empty();
+    if auto_start {
+        context.config_mut().app.windows[0].visible = false;
+    }
     let server = Server {
         log: Log::new(data_dir().join("logs"), settings.retention),
         settings,
@@ -313,6 +343,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Control::new(Mutex::new(server)))
         .invoke_handler(tauri::generate_handler![
+            startup::start_at_login,
             chrome::browser_setup,
             chrome::install_browser_extension,
             adapters,
@@ -323,7 +354,7 @@ fn main() {
             bearer_token,
             preview_toast
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let menu = MenuBuilder::new(app)
                 .text("show", "Open Windows Skydive")
                 .text("stop", "Stop server")
@@ -352,6 +383,10 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
+            if auto_start {
+                let state = app.state::<Control>();
+                state.lock().unwrap().start(state.inner().clone(), true);
+            }
             Ok(())
         })
         .on_window_event(|w, e| {
@@ -360,7 +395,7 @@ fn main() {
                 let _ = w.hide();
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Windows GUI startup failed");
 }
 

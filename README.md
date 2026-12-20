@@ -38,7 +38,7 @@ Run Skydive on the PC you want to control. Connect an agent like Hermes on the s
 - **Click ripple.** A ring expands from the pointer tip when Skydive sends a click. Rejected clicks leave no ripple.
 - **Action notifications.** Mouse, shortcut, typing, screenshot and accessibility actions have distinct icons. Typing shows “Typing…” without displaying the text. The newest card sits closest to the selected corner.
 
-In **Settings → Activity UI Settings**, scale the cards, glow and ripples together from 100% to 200%. Choose a corner and a duration of 1–3 seconds, then preview a single toast or a burst. Defaults are 125%, bottom left and two seconds.
+In **Settings → Appearance**, use **UI scale** to resize the app contents, cards, glow and ripples together from 100% to 200%. Choose a corner and a duration of 1–3 seconds, then preview a single toast or a burst. Defaults are 125%, bottom left and two seconds.
 
 ## What can an agent do?
 
@@ -57,6 +57,8 @@ The agent runs on your client. The Windows PC needs **no local model or GPU infe
 <p align="center"><img src="@docs/images/overview.png" width="720" alt="Skydive Home showing the server status, stop button, session uptime and five recent actions with sample data."></p>
 
 Closing the window leaves the server running. Use **Stop server** or **Esc** to stop control, or **Quit** in the tray to exit the app.
+
+To start automatically, enable **Settings → Startup → Start Skydive and the server at Windows sign-in**. This is off by default. At your next sign-in Skydive starts in the tray and accepts authenticated desktop control on the saved network and port once ready. It waits up to a minute for a selected adapter such as Tailscale. Open Skydive from the tray to check for errors. If you move the EXE, enable the option again from its new location. Disabling it affects future sign-ins only.
 
 </details>
 

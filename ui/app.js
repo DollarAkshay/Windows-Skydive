@@ -193,11 +193,14 @@ function render(s) {
   $('warning').hidden = !s.logError;
   $('customAddress').disabled = $('network').disabled = $('port').disabled = active;
   $('portNote').textContent = active ? 'Stop the server to change the network or port.' : 'Changes save automatically.';
+  if (serverState?.settings.toast_size !== s.settings.toast_size) {
+    document.body.style.setProperty('--ui-scale', s.settings.toast_size / 100);
+  }
   if (!dirty) {
     selectNetwork(s.settings.network);
     $('port').value = s.settings.port;
     $('retention').value = s.settings.retention;
-    $('toastSize').value = s.settings.toast_size;
+    $('uiScale').value = s.settings.toast_size;
     $('toastMs').value = s.settings.toast_ms;
     $('toastCorner').value = s.settings.toast_corner ?? 'bottom_left';
   }
@@ -269,7 +272,7 @@ function saveSettings() {
   pendingSave = pendingSave.then(() => control('save', settings, edit));
 }
 
-for (const id of ['network','customAddress','port','retention','toastCorner','toastSize','toastMs']) {
+for (const id of ['network','customAddress','port','retention','toastCorner','uiScale','toastMs']) {
   const field = $(id);
   field.oninput = () => {
     dirty = true;
@@ -296,7 +299,7 @@ $('copy').onclick = async () => {
   copyTimer = setTimeout(() => $('copy').textContent = 'Copy',2000);
 };
 function toastSettings() {
-  return {toast_corner: $('toastCorner').value, toast_size: Number($('toastSize').value),
+  return {toast_corner: $('toastCorner').value, toast_size: Number($('uiScale').value),
     toast_ms: Number($('toastMs').value)};
 }
 
@@ -338,6 +341,24 @@ $('copyToken').onclick = async () => {
   clearTimeout(tokenCopyTimer);
   tokenCopyTimer = setTimeout(() => $('copyToken').textContent = 'Copy', 2000);
 };
+const login = $('startAtLogin');
+invoke('start_at_login').then(enabled => {
+  login.checked = enabled;
+  login.disabled = false;
+}).catch(notice);
+login.onchange = async () => {
+  login.disabled = true;
+  try {
+    login.checked = await invoke('start_at_login', {enabled: login.checked});
+    showToast('Settings saved');
+  } catch (error) {
+    login.checked = !login.checked;
+    notice(error);
+  } finally {
+    login.disabled = false;
+  }
+};
+
 invoke('browser_setup').then(id => {
   const status = $('browserStatus');
   const button = $('installBrowser');

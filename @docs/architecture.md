@@ -62,6 +62,8 @@ The authenticated queue routes dom calls to [dom.rs](../src/dom.rs). The most re
 
 ## When state becomes invalid
 
+At sign-in, Windows runs the quoted EXE path with `--start-at-login` from the `WindowsSkydive` value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The app checks the entry against its current path. With valid settings it hides the main window and starts the same server task as the Start button. Only sign-in launches wait for a missing saved adapter, up to 60 seconds before normal startup checks. Tray Stop cancels the wait. Loopback and custom addresses proceed immediately.
+
 AX invalidates GUI state. Take a screenshot after switching monitors or restarting. Input checks monitor identity, bounds and foreground window. Keyboard actions also check focused control. No pixels are compared. Other HCU clients can still interfere.
 
 An HTTP disconnect does not cancel input already sent. A child disconnect, invalid reply, 105-second exchange timeout or Escape ends the server. Dropping the child handle requests termination. Verify the actual desktop before continuing. The bridge does not stream events or isolate concurrent user sessions.
