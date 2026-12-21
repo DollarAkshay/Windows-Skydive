@@ -220,32 +220,82 @@ pub fn native_host() -> bool {
     let Ok(dir) = windows_skydive::config_dir() else {
         return true;
     };
-    let Ok(name) = std::fs::read_to_string(dir.join("browser.pipe")) else {
-        return true;
-    };
-    let Some(key) = name.strip_prefix(r"\\.\pipe\skydive-") else {
-        return true;
-    };
-    if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return true;
-    }
     let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_io()
+        .enable_all()
         .build()
         .unwrap();
-    runtime.block_on(async {
-        let Ok(pipe) = tokio::net::windows::named_pipe::ClientOptions::new().open(name) else {
-            return;
-        };
-        let (mut reader, mut writer) = tokio::io::split(pipe);
-        let mut input = tokio::io::stdin();
-        let mut output = tokio::io::stdout();
-        tokio::select! {
-            _ = tokio::io::copy(&mut input, &mut writer) => {},
-            _ = tokio::io::copy(&mut reader, &mut output) => {},
-        }
-    });
+    let _ = runtime.block_on(relay(dir.join("browser.pipe")));
     // A blocked stdin read must not delay exit when the server closes.
     runtime.shutdown_background();
     true
+}
+
+fn open_pipe(
+    file: &std::path::Path,
+) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    let name = std::fs::read_to_string(file)?;
+    let valid = name
+        .strip_prefix(r"\\.\pipe\skydive-")
+        .is_some_and(|key| key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit()));
+    if !valid {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    tokio::net::windows::named_pipe::ClientOptions::new().open(name)
+}
+
+async fn relay(file: std::path::PathBuf) -> std::io::Result<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::time::{Duration, sleep, timeout};
+    let mut input = BufReader::new(tokio::io::stdin());
+    let mut output = tokio::io::stdout();
+    // The published 0.1 extension waits silently for a query. It must never
+    // receive a status message because it treats every message as a DOM read.
+    let hello = timeout(Duration::from_secs(1), input.fill_buf()).await;
+    let pipe = if let Ok(bytes) = hello {
+        if bytes?.is_empty() {
+            return Ok(());
+        }
+        let size = input.read_u32_le().await?;
+        if size > 128 {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let mut request = vec![0; size as usize];
+        input.read_exact(&mut request).await?;
+        if serde_json::from_slice::<serde_json::Value>(&request)? != serde_json::json!({"hello":2})
+        {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let mut last = "";
+        loop {
+            let connection = open_pipe(&file);
+            let status = match &connection {
+                Ok(_) => "connected",
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => "offline",
+                Err(e) if e.raw_os_error() == Some(231) => "busy",
+                Err(_) => "unavailable",
+            };
+            if status != last {
+                let frame = serde_json::json!({"status":status}).to_string();
+                output.write_u32_le(frame.len() as u32).await?;
+                output.write_all(frame.as_bytes()).await?;
+                output.flush().await?;
+                last = status;
+            }
+            if let Ok(pipe) = connection {
+                break pipe;
+            }
+            tokio::select! {
+                _ = input.fill_buf() => return Ok(()),
+                _ = sleep(Duration::from_secs(2)) => {}
+            }
+        }
+    } else {
+        open_pipe(&file)?
+    };
+    let (mut reader, mut writer) = tokio::io::split(pipe);
+    tokio::select! {
+        result = tokio::io::copy(&mut input, &mut writer) => result?,
+        result = tokio::io::copy(&mut reader, &mut output) => result?,
+    };
+    Ok(())
 }
