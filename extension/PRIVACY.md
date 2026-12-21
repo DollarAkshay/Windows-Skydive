@@ -1,14 +1,14 @@
 # Windows Skydive extension privacy policy
 
-Effective December 20, 2026
+Version 0.2 · December 21, 2026
 
-The Windows Skydive Chrome extension lets an assistant connected to your Windows Skydive MCP server read a tab you choose to share.
+The Windows Skydive Chrome extension lets an assistant connected to your Windows Skydive MCP server read the focused tab on websites you allow.
 
 ## What the extension reads
 
-Click the extension icon to share the current tab. While the **ON** badge is visible, your connected client can request multiple reads without asking again. The page must be visible and focused for a read. The extension uses the tab URL to check that the page uses HTTP or HTTPS and tracks the tab and document IDs to keep reads on the chosen document.
+Version 0.2 connects automatically while your browser is focused. When the server is running, your authenticated client can read the active, visible HTTP or HTTPS page on permitted sites without an extra click. Switching tabs changes which page is accessible. The extension checks the tab URL and focus, excludes incognito, and displays the active domain in the popup. Opening the popup does not request page content.
 
-Requests can return page structure, text, links, image and media URLs, and HTML attributes. Results can include information outside the visible area, personal messages, account details or private links. Share only pages whose contents you are comfortable sending to your client and its model provider.
+Requests can return page structure, text, links, image and media URLs, and HTML attributes. Results can include information outside the visible area, personal messages, account details or private links. Allow access only to sites whose contents you are comfortable sending to your client and its model provider.
 
 ## Where the data goes
 
@@ -18,9 +18,9 @@ The extension does not send page contents to the developer or analytics services
 
 ## Storage and controls
 
-The extension keeps sharing state in memory and does not save page contents. For browser reads, the Windows app records the action, time, duration and result status in local activity history. It omits the query and page contents. You can change retention or clear history in Skydive Settings.
+The worker keeps only the latest successful read summary in memory for the popup, including domain, request category, time and, where applicable, result count. It does not save page contents or browsing history. For browser reads, the Windows app records the action, time, duration and result status in local activity history. It omits the query and page contents. You can change retention or clear history in Skydive Settings.
 
-Click the icon again, switch tabs, reload or close the tab to stop sharing. Stopping sharing prevents further extension reads. It cannot recall results already sent. To delete those results, use the controls provided by your MCP client and any model provider it uses. Stop the Skydive server to end access through its other desktop tools as well.
+Disable the extension to stop DOM reads or remove its access to specific sites through your browser’s extension settings. Version 0.1 instead requires a click to share one tab and stops sharing on a second click, tab switch, reload or close. It cannot recall results already sent. To delete those results, use the controls provided by your MCP client and any model provider it uses. Stop the Skydive server to end access through its other desktop tools as well.
 
 ## Limited use and contact
 

@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**Extension 0.2 local build.** Five mocked worker tests cover the handshake, following focus, restricted pages, setup errors and the latest summary. The portable EXE passed [synthetic native host tests](../tests/browser-host.ps1) for the published 0.1 protocol and 0.2 offline-to-connected transition. The popup was rendered with mock data and the DOM fixture passed in isolated Edge. Live Chrome, Brave, real site permissions and Hermes still need operator testing.
+
 **Windows sign-in.** The offline Rust test checks quoting and Unicode paths. A mocked Settings check covered enabling, reloading, recovering from a denied change and disabling. Registry writes, real Windows sign-in, delayed adapter availability and live desktop control remain untested.
 
 **Chromium setup and clipboard.** 30 offline Rust tests and three mocked browser worker tests passed. Mocked Settings calls covered success and cancellation. Clipboard tests used synthetic UTF-16 and verified default exclusion. The portable build contains the dashboard ID and the single-button frontend. Its native host relayed two synthetic messages through a temporary pipe. Windows registry installation, live clipboard access, browser approval and a real browser-to-Hermes session remain unverified.

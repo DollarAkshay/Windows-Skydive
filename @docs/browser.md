@@ -2,7 +2,14 @@
 
 [Operator setup](../README.md#optional-chrome-tab-sharing) · [Request flow](architecture.md#protocol-behavior) · [Store listing draft](web-store.md)
 
-## Query the shared tab
+## Test the unpacked extension
+
+1. Quit the previous tray app and launch `dist/Windows-Skydive.exe`. Use **Set up extension** if the native host is missing or the EXE moved. Start the server.
+2. In a test profile, enable Developer mode in `brave://extensions` or `chrome://extensions`. Load the unpacked `extension` folder, or click Reload on its existing card. The manifest public key keeps the published ID. Use only one copy per profile.
+3. Review the HTTP and HTTPS site permissions. Focus an allowed regular page and open the popup. Expect Connected and the domain. Call `dom` with `{"selector":"a[href]","properties":["href"],"limit":3}`. Check the last-read summary. Switch tabs and verify the next read follows focus. Close the popup before running a read.
+4. Stop the server and expect Offline. Start it again and allow a few seconds to reconnect. The helper checks the local pipe every two seconds while waiting. If the popup says Setup required, rerun setup. If it says Unavailable, verify the registered EXE is the updated build.
+
+## Query the focused tab
 
 Use the existing Skydive connection and the read-only `dom` tool.
 
@@ -24,7 +31,7 @@ The snapshot omits scripts, styles, hidden attributes' subtrees, form values and
 ## Build and distribute
 
 1. From the repository root run `node --test tests/browser-worker.cjs`, open [the synthetic HTML test](../tests/dom.html) and check for DOM_TEST_PASS. Run `cargo test --locked --workspace`.
-2. Use `Compress-Archive -Path extension/manifest.json,extension/*.js,extension/icon*.png -DestinationPath dist/Windows-Skydive-Chrome.zip -Force`. Check that manifest.json is at the ZIP root. Keep the [privacy policy](../extension/PRIVACY.md) outside the ZIP.
+2. Use `Compress-Archive -Path extension/manifest.json,extension/*.js,extension/icon*.png,extension/popup.html,extension/popup.css -DestinationPath dist/Windows-Skydive-Chrome.zip -Force`. Check that manifest.json is at the ZIP root. Run `tests/browser-host.ps1` with PowerShell 7.4+ after building to exercise synthetic native messages. Keep the [privacy policy](../extension/PRIVACY.md) outside the ZIP.
 3. Use the existing Windows Skydive item `dkgpkfclcdcjdpodmhkdmkdjfkjomkmd` in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). Check that it matches `EXTENSION_ID` in [chrome.rs](../desktop/src/chrome.rs). Creating another item changes the ID.
 4. Run `.\build-release.ps1`. The EXE is in `dist/Windows-Skydive.exe`.
 5. Verify on an authorized test PC with a matching extension ID before submission. Test the native host, sharing, queries and disconnection. Add accurate screenshots, a hosted privacy policy and reviewer instructions for obtaining the compatible EXE. Publish only after review and approval. For updates, increase manifest.version and upload to the same item.

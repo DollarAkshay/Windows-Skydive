@@ -23,7 +23,7 @@ The folder name `GUI-Owl-MCP` is a compatibility choice. Renaming it silently wo
 
 **Output.** AX returns text. system_info returns requested metadata. Keep clipboard opt-in in [fields](../src/gui.rs) and log only the action in [summary.rs](../desktop/src/summary.rs). Test with synthetic UTF-16. Native tools return a PNG with scale factors or a text acknowledgement when input skips capture via `return_screenshot: false`.
 
-Keep the HTTP allowlist, native GUI and [dom schema](../src/dom.rs) in sync. Only AX needs HCU. Check [the extension reader](../extension/read.js) against [the synthetic page](../tests/dom.html). Chrome launch and registry code lives in [chrome.rs](../desktop/src/chrome.rs). Follow [browser release steps](browser.md) when changing the Web Store build.
+Keep the HTTP allowlist, native GUI and [dom schema](../src/dom.rs) in sync. Only AX needs HCU. Check [the extension reader](../extension/read.js) against [the synthetic page](../tests/dom.html). Chrome launch and registry code lives in [chrome.rs](../desktop/src/chrome.rs). Keep the popup and [worker](../extension/worker.js) in sync with native host status messages. Follow [browser release steps](browser.md) when changing the Web Store build.
 - **Updating HCU** requires a matched set of runtime files. Record the upstream version or commit used for the live check. Compare the actual `tools/list` schemas before changing example arguments. The bridge does not pin an HCU version in Cargo.
 Native GUI points are monitor-local pixels. Add the signed Windows origin exactly once.
 Test negative origins, bounds, PNG dimensions and discovery in Rust. Live monitor checks need permission.

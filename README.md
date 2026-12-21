@@ -132,9 +132,9 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 
 1. In **Settings → Chromium browser extension**, select **Set up extension**. This registers the native host for your Windows account. Machine-wide extension registration for detected Chrome, Edge and Brave installations requests administrator approval once. Brave shares Chrome’s registration path on some versions.
 2. Restart each browser and approve the extension. If a browser shows no prompt, open the displayed store link in it. Detection checks standard install folders. Other Chromium browsers may require manual installation and may lack native host support.
-3. Start Skydive and click the extension on a regular HTTP or HTTPS tab. The **ON** badge means Skydive can request page data. Click again to stop. Changing tabs or reloading ends sharing. Repeat setup if you move the EXE.
+3. Start the server. With extension 0.2, your authenticated agent can read the focused HTTP or HTTPS tab on sites where you grant access. Clicking the icon shows connection status and the last successful read. **No click is required to read a permitted page.** Switching tabs changes which page the agent can read. Disable the extension to stop DOM reads or stop Skydive to end desktop access. Repeat setup if you move the EXE.
 
-Only share pages you trust your agent to read. Page text and URLs may contain private information. See [DOM queries and release steps](@docs/browser.md).
+Only permit sites you trust your agent to read. Text and URLs may contain private information. Version 0.1 still requires clicking the extension to share each tab. See [local testing and release steps](@docs/browser.md).
 
 ## MCP tools
 
@@ -144,7 +144,7 @@ Start with `AX` when a control has an accessible name. For visual tasks, request
 | --- | --- | --- |
 | `system_info` | Read selected system details | `{"fields":["monitors","cursor"]}` |
 | `AX` | List apps, observe a window, find a control or act on it | `{"mode":"apps"}` |
-| `dom` | Read a shared tab | `{"selector":"article img","properties":["currentSrc"]}` |
+| `dom` | Read the focused tab | `{"selector":"article img","properties":["currentSrc"]}` |
 | `screenshot` | Capture one monitor as a PNG | `{"monitor":2,"max_width":1920,"max_height":1080}` |
 | `mouse` | Click, double-click, move, drag or scroll | `{"monitor":2,"action":"click","x":640,"y":400}` |
 | `keyboard` | Type text or send a shortcut | `{"monitor":2,"action":"keypress","keys":["CTRL","L"],"return_screenshot":false}` |
