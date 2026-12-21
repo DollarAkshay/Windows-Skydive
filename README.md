@@ -163,9 +163,11 @@ A focus mismatch rejects input and reports the current window without accepting 
 
 ## Activity logs
 
-Search by action, filter by date or category, and hover over a row to see how long it took. The log records the result of each request. A successful click means Windows received the input. Check the app itself to confirm what changed.
+Search by action or category, filter by date or category, and hover over a row to see how long it took. The log records the result of each request. A successful click means Windows received the input. Check the app itself to confirm what changed.
 
 <p align="center"><img src="@docs/images/logs.png" width="720" alt="Today's sample activity with search, category filters and five timestamped calls showing their results."></p>
+
+Select **Browser** or search for `dom` to see browser reads, including older DOM and “Read browser page” entries. New entries distinguish page structure, visible text, links, image URLs and other element properties. Logs omit selectors, URLs and page contents.
 
 Home shows the last five requests. Logs shows 100 per page. A requested post-input screenshot shares the input's row. A separate screenshot request gets its own row. A failed batch may have completed some actions.
 

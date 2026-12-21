@@ -183,16 +183,29 @@ impl Log {
                     carry = lines.next_back().unwrap().to_vec()
                 }
                 for line in lines {
-                    let Ok(row) = serde_json::from_slice::<Value>(line) else {
+                    let Ok(mut row) = serde_json::from_slice::<Value>(line) else {
                         continue;
                     };
+                    // Group both older labels without rewriting daily files.
+                    if row["kind"] == "DOM"
+                        || (row["kind"] == "System" && row["summary"] == "Read browser page")
+                    {
+                        row["kind"] = json!("Browser");
+                    }
                     if filter.kind != "All" && row["kind"] != filter.kind {
                         continue;
                     }
                     let Some(summary) = row["summary"].as_str() else {
                         continue;
                     };
-                    if !summary.to_lowercase().contains(&search) {
+                    if !summary.to_lowercase().contains(&search)
+                        && !(search == "dom" && row["kind"] == "Browser")
+                        && !row["kind"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_lowercase()
+                            .contains(&search)
+                    {
                         continue;
                     }
                     if skip > 0 {
@@ -239,6 +252,15 @@ mod tests {
         let old = dir.join(format!("{}.jsonl", today.previous_day().unwrap()));
         fs::write(&old, "{}").unwrap();
         let log = Log::new(dir.clone(), 1);
+        log.append("System", "Read browser page", "OK", Some(10));
+        log.append("DOM", "Read visible text", "OK", Some(11));
+        log.append("System", "Read system info", "OK", Some(12));
+        crate::summary::record(
+            &log,
+            &json!({"name":"dom","arguments":{"selector":"#PRIVATE","properties":["href"]}}),
+            Some(&json!({"result":{"content":[{"type":"text","text":"PRIVATE"}]}})),
+            Duration::from_millis(15),
+        );
         for i in 0..240 {
             log.append(
                 "AX",
@@ -299,6 +321,21 @@ mod tests {
         assert_eq!(rows.len(), 101);
         for (i, row) in rows.iter().enumerate() {
             assert_eq!(row["ms"], 139 - i);
+        }
+        for (kind, search) in [("All", "dom"), ("All", "browser"), ("Browser", "")] {
+            let rows = log
+                .read(Filter {
+                    recent: false,
+                    from: today.to_string(),
+                    to: today.to_string(),
+                    kind: kind.into(),
+                    search: search.into(),
+                    page: 0,
+                })
+                .unwrap();
+            assert_eq!(rows.len(), 3);
+            assert_eq!(rows[0]["summary"], "Get links");
+            assert!(rows.iter().all(|row| row["kind"] == "Browser"));
         }
         log.clear().unwrap();
         assert!(days(&dir).unwrap().is_empty());

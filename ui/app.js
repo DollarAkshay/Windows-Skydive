@@ -154,7 +154,7 @@ $('viewAll').onclick = () => {
 function highlight() {
   for (const b of $('filters').children) b.classList.toggle('active',b.textContent === category);
 }
-for (const kind of ['All','Capture','Input','AX','System']) {
+for (const kind of ['All','Capture','Input','AX','Browser','System']) {
   const b = document.createElement('button');
   b.className = 'filter';
   b.textContent = kind;

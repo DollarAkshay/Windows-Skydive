@@ -105,7 +105,18 @@ pub fn describe(params: &Value) -> (&'static str, String) {
     let args = &params["arguments"];
     let monitor = args["monitor"].as_u64().unwrap_or(1);
     match params["name"].as_str() {
-        Some("dom") => return ("System", "Read browser page".into()),
+        Some("dom") => {
+            let title = match args["properties"].as_array() {
+                None => "Read page structure",
+                Some(fields) if fields.iter().any(|p| p == "href") => "Get links",
+                Some(fields) if fields.iter().any(|p| p == "currentSrc" || p == "src") => {
+                    "Get image URLs"
+                }
+                Some(fields) if fields.iter().any(|p| p == "innerText") => "Read visible text",
+                Some(_) => "Read element properties",
+            };
+            return ("Browser", title.into());
+        }
         Some("system_info")
             if args["fields"]
                 .as_array()
@@ -182,8 +193,20 @@ mod tests {
         );
         assert_eq!(
             describe(&json!({"name":"dom","arguments":{"selector":"#private"}})),
-            ("System", "Read browser page".into())
+            ("Browser", "Read page structure".into())
         );
+        for (properties, title) in [
+            (json!(["href", "innerText"]), "Get links"),
+            (json!(["currentSrc", "alt"]), "Get image URLs"),
+            (json!(["src"]), "Get image URLs"),
+            (json!(["innerText"]), "Read visible text"),
+            (json!(["role"]), "Read element properties"),
+        ] {
+            assert_eq!(
+                describe(&json!({"name":"dom","arguments":{"properties":properties}})),
+                ("Browser", title.into())
+            );
+        }
         assert_eq!(
             describe(&json!({"name":"screenshot","arguments":{"monitor":2}})),
             ("Capture", "Monitor 2 · Screenshot".into())

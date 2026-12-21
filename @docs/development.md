@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**Browser activity, local changes after v0.2.2.** All 33 offline Rust tests passed, including synthetic checks for browser summaries, privacy, category search and older rows. A headless Edge check with mock history verified the teal badge and the Browser and All filters. Live WebView2 and browser activity remain unverified.
+
 **v0.2.2 release preparation.** All 33 offline Rust tests, five mock browser worker tests and both synthetic native host protocols passed. The portable EXE reported 0.2.2 and matched its SHA-256 file. An isolated extraction matched all four entries in `bin/hcu.zip`, reused unchanged files and repaired a modified copy. No live desktop, browser or Hermes session was used.
 
 **Native input and JPEG screenshots, based on `894edd3`.** Formatting, all 33 offline workspace tests and both release builds passed. Mock discovery checks the three observation modes and the default. Synthetic frames check keyboard and mouse eligibility after focus and monitor changes. The `bounded_jpeg` test decodes a synthetic red 1920 × 1080 image and checks its MIME type, dimensions and color channels. Live focus timing, input delivery, desktop capture and Hermes integration remain unverified.
