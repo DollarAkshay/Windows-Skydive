@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**v0.2.1 release preparation.** The portable build reported 0.2.1. The SHA-256 check and isolated extraction, reuse and recovery checks passed against the four bundled files. Both native relay protocols passed with simulated endpoints. The local versioned ZIP matched the extension source at packaging time. No live Chrome to Hermes round trip or public store approval was established by these checks. See the [project handoff](project-state.md) before comparing a local build to the tag.
+
 **Extension 0.2.1 local build.** The mock pipe test switches between two connected clients and checks rejection when neither has focus. The worker test verifies that blur keeps the connection open.
 
 **Extension 0.2 local build.** Five mocked worker tests cover the handshake, following focus, restricted pages, setup errors and the latest summary. The portable EXE passed [synthetic native host tests](../tests/browser-host.ps1) for the published 0.1 protocol and 0.2 offline-to-connected transition. The popup was rendered with mock data and the DOM fixture passed in isolated Edge. Live Chrome, Brave, real site permissions and Hermes still need operator testing.

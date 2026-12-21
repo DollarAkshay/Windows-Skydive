@@ -2,6 +2,8 @@
 
 Windows Skydive exposes Microsoft Hybrid Computer Use (HCU) to a remote MCP client such as Hermes. The CLI and the Tauri app run the same Rust bridge. The model runs on the client side of the connection.
 
+Read the [project handoff](@docs/project-state.md) for the release baseline, local changes, runtime files and outstanding verification.
+
 ## Choose a task
 
 Start with `git status --short`. Preserve unrelated edits. Follow one route below and open the linked source for that change.

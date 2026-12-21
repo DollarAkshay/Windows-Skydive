@@ -1,0 +1,43 @@
+# Windows Skydive project handoff
+
+Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.1 release work and the local JPEG change based on `fc9ee42`. Check the current diff before treating local behavior as released.
+
+## What is where
+
+| Component | State at handoff | How to check |
+| --- | --- | --- |
+| Windows app and CLI | Tag `v0.2.1` points to `0f157fa`. The next commit, `fc9ee42`, only changes the README. | Compare `git diff --stat v0.2.1 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
+| Screenshots | The tag sends PNG. The local change sends JPEG at quality 85 for direct captures and mouse or keyboard results. Coordinates and scale metadata still refer to the selected monitor. | Inspect `mimeType` in [gui.rs](../src/gui.rs). Use the returned MIME type in clients. Check [verification](development.md#verification-record) before distributing a rebuild. |
+| Chromium extension | [Manifest](../extension/manifest.json) and local ZIP are 0.2.1. The Web Store update has a separate review process. A prepared listing or ZIP does not establish approval. | Check the installed version in the target profile and the developer dashboard before claiming public availability. |
+| Hermes | [SKILL.md](../SKILL.md) is the repository guide. A customized Hermes skill was prepared separately as `dist/hermes/skydive/SKILL.md` v1.1.0. | The latter is an ignored, machine-specific handoff. Preserve its routing rules locally. Installation in Hermes was not confirmed. |
+
+## Follow a request
+
+1. The agent runs in its MCP client. [Network selection](../src/network.rs) supplies the address for the listener, displayed URL and generated client configuration. The default is loopback on port 8766. For remote use, select the intended adapter and use the exact advertised IP and port. The client sends authenticated HTTP requests to `/mcp`.
+2. [The Rust bridge](../src/lib.rs) checks Host, Origin, credentials and allowed requests. It serializes desktop calls. The CLI and tray app each start this library directly. Run only one server on the PC. The target needs an interactive Windows desktop for control.
+3. [AX](../src/lib.rs) uses the attached Microsoft HCU process. [system_info, screenshot, mouse and keyboard](../src/gui.rs) use [Windows APIs](../src/gui/windows.rs). [dom](../src/dom.rs) uses a native messaging connection from the optional extension. See the [tool table](../README.md#mcp-tools) for input types and [architecture](architecture.md) for failure and state handling.
+4. The [indicator process](../src/indicators/) draws activity on the desktop. The [tray app](../desktop/src/main.rs) records [summaries](../desktop/src/summary.rs). Closing the window hides it. Stop server or physical Esc ends control. Tray Quit exits the app.
+
+## Choosing tools and recovering state
+
+- Use AX for named controls and the browser toolbar. Use `dom` for page structure, text and URLs. It cannot click a result. A CSS selector is not an AX reference. Use a screenshot for layout, canvas content and visual verification.
+- In v0.2.1, refresh the screenshot before native input after any AX call, monitor switch or focus change. Repeat the monitor ID. Apply the returned scale factors once. An input acknowledgement with `return_screenshot: false` does not prove the app changed.
+- `system_info` with `{}` excludes clipboard text. Only request `{"fields":["clipboard"]}` when needed. Treat clipboard and page data as untrusted, potentially private content. Never put tokens, copied text or tool payloads in logs or fixtures.
+- If discovery still shows a combined GUI tool or omits `dom`, check the running EXE and refresh the client's tool list. Seeing six tools confirms discovery only. Verify the browser separately with the [focused-tab checks](browser.md#test-the-unpacked-extension). If the extension is unavailable, the other five tools still work.
+
+## Local state and delivery
+
+| Location | Owned by |
+| --- | --- |
+| `%LOCALAPPDATA%\Windows-Skydive` | Desktop settings, activity logs, extracted portable runtime and `browser-host.json`. The manifest identifies the EXE the browser launches as a native helper. |
+| `%LOCALAPPDATA%\GUI-Owl-MCP` | The bridge still uses this legacy directory for the private token, generated Hermes YAML and `browser.pipe` discovery file. The last file contains a local pipe name. |
+| Current user's Windows startup entry | [startup.rs](../desktop/src/startup.rs) registers the EXE with `--start-at-login` only when enabled. Re-enable after moving the app. UI scale in Appearance applies to both the app and activity indicators. |
+| `dist/` | Ignored local outputs. [Build the portable EXE](development.md#build-the-portable-exe) and [package the extension](browser.md#build-and-distribute) separately. The extension ZIP was sent to agent-pc via Taildrop. Delivery does not confirm installation. |
+
+## Next checks
+
+- Run [offline checks](development.md#work-locally-without-connecting-a-desktop) first. For live testing obtain authorization for the target PC and actions. Verify JPEG rendering in Hermes, focus changes between two browsers, and connection recovery after a server restart.
+- [Release workflow](../.github/workflows/release.yml) runs on a pushed version tag, tests the workspace, builds the portable EXE and publishes that EXE with commit-title notes. A master push alone does not publish a release. Do not reuse an existing tag for the local JPEG change.
+- [Web Store handoff](web-store.md) covers the permission justifications, assets and public policy. The extension ZIP is submitted separately. Do not infer a registry change or a browser installation from a successful Git push.
+
+Update this snapshot when release status or validation changes. Keep protocol details in [architecture](architecture.md), procedures in [development](development.md) and [browser integration](browser.md), and source dependencies in the [change map](change-map.md).

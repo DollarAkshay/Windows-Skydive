@@ -3,8 +3,9 @@
 [Agent guide](../AGENTS.md) · [Development and verification](development.md)
 
 ```text
-Hermes -> POST /mcp -> Rust queue -> AX via attached HCU or GUI via Win32
-        <-  JSON-RPC   <-              <-  newline-delimited JSON
+Hermes -> POST /mcp -> Rust queue -> AX -> HCU over stdio
+                                  -> system_info, screenshot, mouse, keyboard -> Win32
+                                  -> dom -> named pipe -> native host -> extension
 ```
 
 ## Two ways to start the same server
@@ -12,7 +13,7 @@ Hermes -> POST /mcp -> Rust queue -> AX via attached HCU or GUI via Win32
 | Entry point | What it does |
 | --- | --- |
 | [src/main.rs](../src/main.rs) | Starts immediately. Ctrl+C drops the server future. |
-| [desktop/src/main.rs](../desktop/src/main.rs) | Starts idle. The Tauri command `control` starts and stops the server task, reports status and saves desktop preferences. Closing the window hides it. Tray Quit stops the task and exits. |
+| [desktop/src/main.rs](../desktop/src/main.rs) | Starts idle on manual launch. Optional Windows sign-in startup runs hidden and starts the server. The Tauri command `control` starts and stops the server task, reports status and saves desktop preferences. Closing the window hides it. Tray Quit stops the task and exits. |
 
 The tray app runs the library directly. It does not launch the CLI. [ui/app.js](../ui/app.js) invokes `control` and polls status. [desktop/tauri.conf.json](../desktop/tauri.conf.json) embeds [ui/](../ui/) in the desktop build. Only Reveal and Copy request the raw token through the bearer_token command while running. Status, settings and logs exclude it.
 
@@ -57,6 +58,8 @@ The 105-second deadline starts when the bridge exchanges the message with HCU. T
 ### Example of a safe diagnostic
 
 Discovery filters HCU down to AX and adds system_info, screenshot, mouse, keyboard and dom schemas. Missing AX fails startup.
+
+## Browser connections
 
 The authenticated queue routes dom calls to [dom.rs](../src/dom.rs). The most recently started server publishes a random local named pipe name in its per-user configuration folder. Chrome launches the desktop EXE with the approved extension origin. [The native host](../desktop/src/chrome.rs) relays length-prefixed JSON between standard IO and that pipe. [The worker](../extension/worker.js) stays connected across focus changes in 0.2.1. Each browser gets a separate instance of the same local pipe. Skydive sends the query to the last successful browser first and tries another only on an explicit focus rejection. An unfocused worker receives the query arguments but reads no page content. Extension 0.2 sends a hello frame to the native host, which reports pipe availability before forwarding requests. The 0.1 worker sends no hello and receives no status frames. Each 0.2 read resolves the active tab and checks focus, visibility and origin in the main document. A lost connection or timeout fails the read without stopping HCU. History records a generic action.
 

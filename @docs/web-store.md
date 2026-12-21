@@ -1,5 +1,14 @@
 # Windows Skydive
 
+## Update the existing listing
+
+Use the [existing item](https://chromewebstore.google.com/detail/dkgpkfclcdcjdpodmhkdmkdjfkjomkmd) and follow the [versioned ZIP instructions](browser.md#build-and-distribute). Keep the public manifest key stable for unpacked testing. Confirm the dashboard package version before uploading. A filename change alone does not increment the manifest version.
+
+- **Package** — Upload the extension ZIP. The portable EXE ships separately through GitHub Releases.
+- **Store listing** — The maintainer reported updating the description, screenshots and promo tiles. The repository keeps the [440 × 280 small tile](store-assets/small-promo.png) and [1400 × 560 marquee](store-assets/marquee-promo.png). Both are RGB PNGs. Listing screenshots were removed from the repository and dist. For replacements, use a sample page without private data and check the image at 1280 × 800 and 640 × 400. The gallery demo used the actual reader with simulated connection status.
+- **Privacy practices** — Review the single purpose, site permissions, scripting, native messaging, website content disclosure and certifications against the uploaded package. The policy URL alone does not update dashboard answers. The extension bundles its executable scripts. The client supplies structured query arguments.
+- **Review** — The host permission warning can indicate additional review time. Verify reviewer access to a compatible desktop build and check the dashboard for submission and publication status. A tag or push to master does not submit the extension.
+
 ## Chrome Web Store listing draft
 
 This companion extension for the Windows Skydive MCP server gives your AI agent read-only access to the focused browser tab. Your agent can use the dom tool to read page structure, text, links and image URLs.

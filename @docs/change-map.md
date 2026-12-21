@@ -19,6 +19,8 @@ The folder name `GUI-Owl-MCP` is a compatibility choice. Renaming it silently wo
 
 ## Tools and desktop state
 
+For a browser change, trace [worker.js](../extension/worker.js), [read.js](../extension/read.js), [popup.js](../extension/popup.js), [native host](../desktop/src/chrome.rs) and [server routing](../src/dom.rs). A permission or data flow change also needs a [privacy policy](../extension/PRIVACY.md) and [store disclosure](web-store.md) review. Run the [browser checks](browser.md#build-and-distribute).
+
 **Input.** HCU provides AX. [Native GUI](../src/gui.rs) owns four native schemas and [Windows calls](../src/gui/windows.rs).
 
 **Output.** AX returns text. system_info returns requested metadata. Keep clipboard opt-in in [fields](../src/gui.rs) and log only the action in [summary.rs](../desktop/src/summary.rs). Test with synthetic UTF-16. Native tools return a PNG with scale factors or a text acknowledgement when input skips capture via `return_screenshot: false`.
