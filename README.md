@@ -130,9 +130,9 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 
 ## Optional Chromium tab sharing
 
-1. In **Settings → Chromium browser extension**, select **Set up extension**. This registers the native host for your Windows account. Machine-wide extension registration for detected Chrome, Edge and Brave installations requests administrator approval once. Brave shares Chrome’s registration path on some versions.
-2. Restart each browser and approve the extension. If a browser shows no prompt, open the displayed store link in it. Detection checks standard install folders. Other Chromium browsers may require manual installation and may lack native host support.
-3. Start the server. With extension 0.2, your authenticated agent can read the focused HTTP or HTTPS tab on sites where you grant access. Clicking the icon shows connection status and the last successful read. **No click is required to read a permitted page.** Switching tabs changes which page the agent can read. Disable the extension to stop DOM reads or stop Skydive to end desktop access. Repeat setup if you move the EXE.
+1. Launch Windows Skydive. It registers the browser connection for your Windows account without administrator approval. Launch the app again if you move the EXE.
+2. In **Settings → Chromium browser extension**, select **Install browser extension**. This opens the [Chrome Web Store](https://chromewebstore.google.com/detail/dkgpkfclcdcjdpodmhkdmkdjfkjomkmd) in your default browser. Install the extension in the profile you want to use.
+3. Start the server. With extension 0.2, your authenticated agent can read the focused HTTP or HTTPS tab on sites where you grant access. Clicking the icon shows connection status and the last successful read. **No click is required to read a permitted page.** Switching tabs changes which page the agent can read. Disable the extension to stop DOM reads or stop Skydive to end desktop access.
 
 Only permit sites you trust your agent to read. Text and URLs may contain private information. Version 0.1 still requires clicking the extension to share each tab. See [local testing and release steps](@docs/browser.md).
 
