@@ -1,12 +1,30 @@
 {
-  "manifest_version": 3,
-  "minimum_chrome_version": "106",
-  "incognito": "not_allowed",
-  "name": "Windows Skydive",
-  "version": "0.1.0",
-  "description": "Share a tab with your Windows Skydive MCP client to read page structure, visible text, links and image URLs.",
-  "permissions": ["activeTab", "scripting", "nativeMessaging"],
-  "action": {"default_title": "Share this tab with Windows Skydive"},
-  "background": {"service_worker": "worker.js"},
-  "icons": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"}
+    "manifest_version": 3,
+    "minimum_chrome_version": "106",
+    "incognito": "not_allowed",
+    "name": "Windows Skydive",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm+F4/YP2jb2E6DbSrQRabiZAXLcbdsgCcLgO8HuwnXkEuVV7mNjZknK1NaQGr2v5hUO3mXj+W1dWLhpKmToJbGOKC9q4lMX/yx6Wimgx9aLwIxhGQvDfTrMSRcbu84epJOafJzaCnygx+WLCZkPfR+8ORE7Clp5iv//v96IcEz8tpwbHrrB7llMlgcdDN8tdovt8tpXvl/D5wHmI10Gi3+LStUWgLA9NlUa9niyUjDxwXmVsnAl2nk5kMC9IpQJoVvsEg2f75wAS/vYQdjFNUT5XEOALOvdoQj9pHKe8gPxp1HSOhzdkv7b3Xg2BgKFbPpgN8Z2c/CDRCqitpUau4QIDAQAB",
+    "version": "0.2.0",
+    "description": "Let your connected Skydive agent read the focused tab on permitted websites. Check connection status and the last read.",
+    "permissions": [
+        "scripting",
+        "nativeMessaging"
+    ],
+    "action": {
+        "default_title": "Windows Skydive status",
+        "default_popup": "popup.html"
+    },
+    "background": {
+        "service_worker": "worker.js"
+    },
+    "icons": {
+        "16": "icon16.png",
+        "32": "icon32.png",
+        "48": "icon48.png",
+        "128": "icon128.png"
+    },
+    "host_permissions": [
+        "http://*/*",
+        "https://*/*"
+    ]
 }

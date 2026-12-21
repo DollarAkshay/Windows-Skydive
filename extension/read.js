@@ -1,7 +1,7 @@
 // Chrome serializes this entire function into the selected document's isolated world.
-function readPage({selector = 'body', includeChildren = true, properties, offset = 0, limit = 30, start = 0}) {
-  if (document.visibilityState !== 'visible' || !document.hasFocus()) {
-    return {error: true, text: 'Focus the shared tab before reading.'};
+function readPage({selector = 'body', includeChildren = true, properties, offset = 0, limit = 30, start = 0}, expectedOrigin) {
+  if ((expectedOrigin && location.origin !== expectedOrigin) || document.visibilityState !== 'visible' || !document.hasFocus()) {
+    return {error: true, text: 'The tab changed or lost focus. Check the active tab.'};
   }
   let matches;
   try {
@@ -83,5 +83,5 @@ function readPage({selector = 'body', includeChildren = true, properties, offset
     remaining -= row.length + 1;
     if (next) break;
   }
-  return {text: JSON.stringify({matches: matches.length, next}) + '\n' + rows.join('\n')};
+  return {count: rows.length, text: JSON.stringify({matches: matches.length, next}) + '\n' + rows.join('\n')};
 }
