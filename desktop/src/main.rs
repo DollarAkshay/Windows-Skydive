@@ -275,7 +275,6 @@ fn data_dir() -> PathBuf {
 }
 
 fn main() {
-    chrome::registration_mode();
     if chrome::native_host() || windows_skydive::indicators::renderer_mode() {
         return;
     }
@@ -344,8 +343,8 @@ fn main() {
         .manage(Control::new(Mutex::new(server)))
         .invoke_handler(tauri::generate_handler![
             startup::start_at_login,
-            chrome::browser_setup,
-            chrome::install_browser_extension,
+            chrome::register_browser_host,
+            chrome::open_extension_store,
             adapters,
             control,
             history,

@@ -1,208 +1,66 @@
-use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use windows_sys::Win32::{
-    Foundation::{CloseHandle, WAIT_OBJECT_0},
-    System::{
-        SystemInformation::GetSystemDirectoryW,
-        Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
-    },
-    UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
-};
-
-const CHROME: &str = r"Google\Chrome";
-const EDGE: &str = r"Microsoft\Edge";
+use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
 const EXTENSION_ID: &str = "dkgpkfclcdcjdpodmhkdmkdjfkjomkmd";
 
-fn detected_browsers() -> Vec<&'static str> {
-    let roots: Vec<_> = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .map(std::path::PathBuf::from)
-        .collect();
-    [
-        ("Chrome", r"Google\Chrome\Application\chrome.exe"),
-        ("Edge", r"Microsoft\Edge\Application\msedge.exe"),
-        (
-            "Brave",
-            r"BraveSoftware\Brave-Browser\Application\brave.exe",
-        ),
-        ("Vivaldi", r"Vivaldi\Application\vivaldi.exe"),
-        ("Chromium", r"Chromium\Application\chrome.exe"),
-        ("Opera", r"Programs\Opera\opera.exe"),
-        ("Opera GX", r"Programs\Opera GX\opera.exe"),
-        ("Opera", r"Opera\opera.exe"),
-        ("Opera GX", r"Opera GX\opera.exe"),
-    ]
-    .into_iter()
-    .filter_map(|(name, path)| {
-        roots
-            .iter()
-            .any(|root| root.join(path).is_file())
-            .then_some(name)
-    })
-    .collect()
+fn store_url() -> String {
+    format!("https://chromewebstore.google.com/detail/{EXTENSION_ID}")
 }
 
 #[tauri::command]
-pub fn browser_setup() -> &'static str {
-    EXTENSION_ID
-}
-
-fn registrations(browsers: &[&str]) -> Vec<&'static str> {
-    let mut keys = Vec::new();
-    if browsers.contains(&"Chrome") || browsers.contains(&"Brave") {
-        keys.push(CHROME);
-    }
-    if browsers.contains(&"Edge") {
-        keys.push(EDGE);
-    }
-    keys
-}
-
-fn registry_exe() -> Result<std::path::PathBuf, String> {
-    let mut path = [0u16; 260];
-    let len = unsafe { GetSystemDirectoryW(path.as_mut_ptr(), path.len() as u32) } as usize;
-    if len == 0 || len >= path.len() {
-        return Err("Cannot locate the Windows system directory.".into());
-    }
-    Ok(std::path::PathBuf::from(std::ffi::OsString::from_wide(&path[..len])).join("reg.exe"))
-}
-
-// The elevated process can only register this build's store ID under fixed keys.
-// Never accept a path, update URL or registry key from the frontend.
-pub fn registration_mode() {
-    let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(std::ffi::OsStr::new("--register-browser-extensions")) {
-        return;
-    }
-    let Ok(reg) = registry_exe() else {
-        std::process::exit(1)
+pub fn open_extension_store() -> Result<(), String> {
+    let url: Vec<u16> = store_url().encode_utf16().chain([0]).collect();
+    let result = unsafe {
+        windows_sys::Win32::UI::Shell::ShellExecuteW(
+            std::ptr::null_mut(),
+            windows_sys::w!("open"),
+            url.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
     };
-    use std::os::windows::process::CommandExt;
-    let mut success = true;
-    for arg in args {
-        let key = match arg.to_str() {
-            Some("chrome") => CHROME,
-            Some("edge") => EDGE,
-            _ => std::process::exit(1),
-        };
-        success &= std::process::Command::new(&reg)
-            .args([
-                "add",
-                &format!(r"HKLM\Software\{key}\Extensions\{EXTENSION_ID}"),
-                "/v",
-                "update_url",
-                "/t",
-                "REG_SZ",
-                "/d",
-                "https://clients2.google.com/service/update2/crx",
-                "/reg:32",
-                "/f",
-            ])
-            .creation_flags(0x08000000)
-            .status()
-            .is_ok_and(|s| s.success());
+    if result as isize <= 32 {
+        return Err(store_url());
     }
-    std::process::exit(if success { 0 } else { 1 });
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn install_browser_extension() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(install)
-        .await
-        .map_err(|_| "Browser registration task stopped.")?
+pub fn register_browser_host() -> Result<(), String> {
+    register_host().map_err(|error| format!("Could not register the browser connection. {error}"))
 }
 
-fn install() -> Result<String, String> {
-    register_host()?;
-    let keys = registrations(&detected_browsers());
-    if keys.is_empty() {
-        return Ok(
-            "Skydive is ready. Open the store link below in your browser to install the extension."
-                .into(),
-        );
-    }
-    let mut args = String::from("--register-browser-extensions");
-    for key in keys {
-        args.push_str(if key == EDGE { " edge" } else { " chrome" });
-    }
-    let path: Vec<_> = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .as_os_str()
-        .encode_wide()
-        .chain([0])
-        .collect();
-    let parameters: Vec<_> = args.encode_utf16().chain([0]).collect();
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-        lpVerb: windows_sys::w!("runas"),
-        lpFile: path.as_ptr(),
-        lpParameters: parameters.as_ptr(),
-        ..Default::default()
-    };
-    unsafe {
-        if ShellExecuteExW(&mut info) == 0 {
-            return Err(format!(
-                "Skydive is ready, but Windows could not start setup for all users ({}). Use the link below to install the extension in your browser.",
-                std::io::Error::last_os_error()
-            ));
-        }
-        let mut code = 1;
-        let success = WaitForSingleObject(info.hProcess, INFINITE) == WAIT_OBJECT_0
-            && GetExitCodeProcess(info.hProcess, &mut code) != 0
-            && code == 0;
-        CloseHandle(info.hProcess);
-        if !success {
-            return Err("Windows couldn’t finish setup for all browsers. Open the store link below in any browser that didn’t offer the extension.".into());
-        }
-    }
-    Ok("Restart each browser where you want to use Skydive and approve the extension. If no prompt appears, open the store link below in that browser.".into())
-}
-
-#[test]
-fn only_register_supported_keys_once() {
-    assert_eq!(registrations(&["Brave", "Chrome", "Edge"]), [CHROME, EDGE]);
-    assert_eq!(registrations(&["Brave"]), [CHROME]);
-    assert_eq!(registrations(&["Edge"]), [EDGE]);
-    assert!(registrations(&["Opera", "Vivaldi"]).is_empty());
-    assert_eq!(EXTENSION_ID.len(), 32);
-    assert!(EXTENSION_ID.bytes().all(|b| (b'a'..=b'p').contains(&b)));
-}
-
-fn register_host() -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
+fn register_host() -> std::io::Result<()> {
     let manifest = crate::data_dir().join("browser-host.json");
     let host = serde_json::json!({
         "name":"dev.dollarakshay.skydive",
         "description":"Windows Skydive browser connection",
-        "path":std::env::current_exe().map_err(|e| e.to_string())?,
+        "path":std::env::current_exe()?,
         "type":"stdio",
         "allowed_origins":[format!("chrome-extension://{EXTENSION_ID}/")]
-    });
-    std::fs::create_dir_all(crate::data_dir()).map_err(|e| e.to_string())?;
-    std::fs::write(&manifest, host.to_string()).map_err(|e| e.to_string())?;
-    let reg = registry_exe()?;
-    for key in [CHROME, EDGE, "Chromium"] {
-        let status = std::process::Command::new(&reg)
-            .args([
-                "add",
-                &format!(r"HKCU\Software\{key}\NativeMessagingHosts\dev.dollarakshay.skydive"),
-                "/ve",
-                "/t",
-                "REG_SZ",
-                "/d",
-            ])
-            .arg(&manifest)
-            .arg("/f")
-            .creation_flags(0x08000000)
-            .status()
-            .map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err(format!("Could not register the native host for {key}."));
+    })
+    .to_string();
+    if std::fs::read_to_string(&manifest).as_deref().ok() != Some(host.as_str()) {
+        std::fs::create_dir_all(crate::data_dir())?;
+        std::fs::write(&manifest, host)?;
+    }
+    let user = RegKey::predef(HKEY_CURRENT_USER);
+    for browser in [r"Google\Chrome", r"Microsoft\Edge", "Chromium"] {
+        let path = format!(r"Software\{browser}\NativeMessagingHosts\dev.dollarakshay.skydive");
+        let (key, _) = user.create_subkey(path)?;
+        if key.get_value::<std::ffi::OsString, _>("").ok().as_deref() != Some(manifest.as_os_str())
+        {
+            key.set_value("", &manifest.as_os_str())?;
         }
     }
     Ok(())
+}
+
+#[test]
+fn store_link_matches_the_extension() {
+    assert_eq!(EXTENSION_ID.len(), 32);
+    assert!(EXTENSION_ID.bytes().all(|b| (b'a'..=b'p').contains(&b)));
+    assert!(store_url().ends_with(EXTENSION_ID));
 }
 
 // Chrome starts this EXE with its extension origin as argv[1]. Relay native

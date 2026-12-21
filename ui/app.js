@@ -359,26 +359,12 @@ login.onchange = async () => {
   }
 };
 
-invoke('browser_setup').then(id => {
-  const status = $('browserStatus');
-  const button = $('installBrowser');
-  $('storeUrl').textContent = 'https://chromewebstore.google.com/detail/' + id;
-  button.disabled = false;
-  button.onclick = async () => {
-    button.disabled = true;
-    status.textContent = 'Setting up browser integration…';
-    try {
-      status.textContent = await invoke('install_browser_extension');
-      button.textContent = 'Repair setup';
-    } catch (error) {
-      status.textContent = String(error);
-      button.textContent = 'Retry setup';
-    } finally {
-      $('storeFallback').hidden = false;
-      button.disabled = false;
-    }
-  };
-}).catch(notice);
+invoke('register_browser_host').catch(error => {
+  $('browserStatus').textContent = String(error);
+});
+$('installBrowser').onclick = () => invoke('open_extension_store').catch(url => {
+  $('browserStatus').textContent = 'Open this link in your browser. ' + url;
+});
 $('folder').onclick = () => invoke('open_logs').catch(notice);
 $('clear').onclick = () => $('confirm').hidden = false;
 $('cancel').onclick = () => $('confirm').hidden = true;

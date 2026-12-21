@@ -62,7 +62,7 @@ main>section{flex-shrink:0}
 .status.Error,#notice,#warning{background:#482029;color:#ffc2cf}
 #notice,#warning{padding:10px;border-radius:7px;margin-bottom:12px}
 #serverDesc,.summary{overflow-wrap:anywhere}
-.power.start,#installBrowser{background:#7938ba;color:white;border-color:#b477ef}
+.power.start{background:#7938ba;color:white;border-color:#b477ef}
 .tools,.pager{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
 .tools input,select{background:#161619;color:#fafafa;border:1px solid #484850;border-radius:6px;padding:8px;font:inherit}
 #search{flex:1;min-width:130px}
@@ -89,9 +89,9 @@ main>section{flex-shrink:0}
 #customRow{margin-top:12px}
 #customAddress{width:100%;margin-top:6px}
 
-#storeUrl{user-select:text;overflow-wrap:anywhere}
+#browserStatus{user-select:text;overflow-wrap:anywhere}
 #browserStatus:empty{display:none}
-#installBrowser{flex-shrink:0;border-style:solid;border-width:1px;border-radius:7px;padding:9px 14px;font-weight:600}
+#installBrowser{flex-shrink:0;background:none;border:0;padding:6px 0;color:#d2a5ff;text-decoration:underline;text-underline-offset:3px}
 
 @container(max-width:560px){
   .shell{flex-direction:column}
