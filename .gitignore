@@ -19,6 +19,8 @@ __pycache__/
 !/@docs/images/logs.png
 !/@docs/images/toasts.png
 *.jpg
+!/@docs/store-assets/small-promo.png
+!/@docs/store-assets/marquee-promo.png
 hermes-token.txt
 windows_gui.yaml
 node_modules/
