@@ -1,6 +1,6 @@
 {
   "productName": "Windows Skydive",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "dev.dollarakshay.windows-skydive",
   "build": {
     "frontendDist": "../ui"
