@@ -1,20 +1,18 @@
 importScripts('read.js');
 
 let port;
-let status = 'idle';
+let status = 'connecting';
 let last = null;
-let focusRevision = 0;
 
 function setStatus(next) {
   status = next;
-  const badge = {connected:'ON', connecting:'…', idle:''};
+  const badge = {connected:'ON', connecting:'…'};
   chrome.action.setBadgeText({text: badge[next] ?? 'OFF'});
   chrome.action.setBadgeBackgroundColor({color: next === 'connected' ? '#14734e' : '#854d18'});
 }
 
-async function activeTab() {
-  const win = await chrome.windows.getLastFocused();
-  if (!win.focused || win.incognito) return;
+async function activeTab(win) {
+  if (win.incognito) return;
   const [tab] = await chrome.tabs.query({windowId: win.id, active: true});
   if (!tab || tab.incognito || !/^https?:/.test(tab.url)) return;
   const url = new URL(tab.url);
@@ -36,7 +34,13 @@ function summary({selector, properties}, count) {
 
 async function read(request, source) {
   try {
-    const tab = await activeTab();
+    const win = await chrome.windows.getLastFocused();
+    if (port !== source) return;
+    if (!win.focused || win.incognito) {
+      source.postMessage({error:true, text:'unfocused'});
+      return;
+    }
+    const tab = await activeTab(win);
     if (port !== source) return;
     if (!tab) {
       source.postMessage({error:true, text:'Focus an HTTP or HTTPS tab where Skydive has site access.'});
@@ -71,34 +75,20 @@ function connect() {
     const retry = status === 'connected';
     setStatus(/not found|forbidden|not registered|failed to start/i.test(reason) ? 'setup' :
       retry ? 'offline' : 'unavailable');
-    if (retry) setTimeout(syncFocus, 500);
+    if (retry) setTimeout(connect, 500);
   });
   source.postMessage({hello:2});
 }
 
-// One server pipe is shared across browsers. Only the focused browser claims it.
-async function syncFocus() {
-  const revision = ++focusRevision;
-  const win = await chrome.windows.getLastFocused().catch(() => null);
-  if (revision !== focusRevision) return;
-  if (win?.focused && !win.incognito) {
-    connect();
-  } else {
-    const previous = port;
-    port = undefined;
-    previous?.disconnect();
-    setStatus('idle');
-  }
-}
-
-chrome.windows.onFocusChanged.addListener(syncFocus);
-chrome.runtime.onStartup.addListener(syncFocus);
-chrome.runtime.onInstalled.addListener(syncFocus);
+chrome.runtime.onStartup.addListener(connect);
+chrome.runtime.onInstalled.addListener(connect);
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message !== 'status' && message !== 'open') return;
-  if (!port && message === 'open') syncFocus();
-  activeTab().then(tab => respond({status, domain:tab?.domain, last}),
-    () => respond({status, last}));
+  if (!port && message === 'open') connect();
+  chrome.windows.getLastFocused().then(async win => {
+    const tab = await activeTab(win);
+    respond({status, domain:tab?.domain, focused:win.focused && !win.incognito, last});
+  }).catch(() => respond({status, last}));
   return true;
 });
-syncFocus();
+connect();

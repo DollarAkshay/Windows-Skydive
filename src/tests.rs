@@ -195,6 +195,12 @@ async fn preserves_ax_refs_and_advertises_native_gui() {
         let result = &response["result"];
         match index {
             0 => {
+                assert!(
+                    result["tools"][5]["description"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Requires the Windows Skydive browser extension")
+                );
                 let names: Vec<_> = result["tools"]
                     .as_array()
                     .unwrap()

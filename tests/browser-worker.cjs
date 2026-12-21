@@ -88,19 +88,23 @@ test('blocks private, restricted and unfocused pages',async()=>{
   assert.equal(port.sent.at(-1).error,true);
 });
 
-test('releases pipe on blur and reconnects on focus or server restart',async()=>{
-  const {win,chrome,ports,port,send}=await setup();
+test('stays connected on blur and rechecks focus before reading',async()=>{
+  const {win,ports,port,send,state,requests}=await setup();
   send({status:'connected'});
   win.focused=false;
-  await chrome.windows.onFocusChanged.fire();
-  assert.ok(port.closed);
+  await send({selector:'main'});
+  assert.equal(port.sent.at(-1).error,true);
+  assert.equal(port.sent.at(-1).text,'unfocused');
+  assert.equal(requests.length,0);
+  assert.equal((await state()).status,'connected');
+  assert.equal((await state()).domain,'example.org');
+  assert.equal((await state()).focused,false);
   win.focused=true;
-  await chrome.windows.onFocusChanged.fire();
-  assert.equal(ports.length,2);
-  ports[1].onMessage.fire({status:'connected'});
-  ports[1].onDisconnect.fire();
+  assert.equal((await state()).focused,true);
+  assert.equal(ports.length,1);
+  port.onDisconnect.fire();
   await tick();await tick();
-  assert.equal(ports.length,3);
+  assert.equal(ports.length,2);
 });
 
 test('reports missing native host and retries on popup open',async()=>{
