@@ -16,6 +16,8 @@
 <p align="center">
   <a href="https://github.com/DollarAkshay/Windows-Skydive/releases/latest">Release notes</a> ·
   <a href="#desktop-indicators">See it in action</a> ·
+  <a href="#mcp-tools">MCP tools</a> ·
+  <a href="#optional-chromium-tab-sharing">Browser extension</a> ·
   <a href="#activity-logs">Activity logs</a> ·
   <a href="#prepare-the-target-pc">Setup</a> ·
   <a href="SKILL.md">Agent skill</a> ·
@@ -23,6 +25,10 @@
 </p>
 
 Run Skydive on the PC you want to control. Connect an agent like Hermes on the same PC, over a LAN or through a VPN, then ask it to open a folder, fill out a form or draw in Paint. You can follow along on the desktop and press **Esc** to stop the server.
+
+The portable app runs in the Windows system tray. Your MCP client runs the agent, so the controlled PC needs **no local model or GPU inference runtime**.
+
+The optional [Windows Skydive browser extension](#optional-chromium-tab-sharing) lets your agent read text, links and image URLs directly from the focused tab. All five desktop tools work without it.
 
 ## Desktop indicators
 
@@ -38,27 +44,107 @@ Run Skydive on the PC you want to control. Connect an agent like Hermes on the s
 - **Click ripple.** A ring expands from the pointer tip when Skydive sends a click. Rejected clicks leave no ripple.
 - **Action notifications.** Mouse, shortcut, typing, screenshot and accessibility actions have distinct icons. Typing shows “Typing…” without displaying the text. The newest card sits closest to the selected corner.
 
-In **Settings → Appearance**, use **UI scale** to resize the app contents, cards, glow and ripples together from 100% to 200%. Choose a corner and a duration of 1–3 seconds, then preview a single toast or a burst. Defaults are 125%, bottom left and two seconds.
-
-## What can an agent do?
-
-| Ask your agent | How Skydive helps |
-| --- | --- |
-| “Find the Save button in this window.” | Windows accessibility lets the agent find a named control and act on it without estimating coordinates. |
-| “Draw a blue rectangle in Paint.” | The agent can inspect a screenshot, select a tool and drag across the canvas. |
-| “Check the chart on my second monitor.” | The agent can capture a single display at native resolution or request a smaller image. |
-| “Open the browser on my other PC.” | Give each PC a named MCP connection. The agent uses the desktop and apps on the selected machine. |
-
-The agent runs on your client. The Windows PC needs **no local model or GPU inference runtime**. The portable app lives in the system tray and bundles its accessibility runtime.
-
 <details>
-<summary><strong>See the desktop app</strong> · Server status, uptime and recent activity</summary>
+<summary><strong>See the desktop app</strong> · Server status, startup and appearance</summary>
 
 <p align="center"><img src="@docs/images/overview.png" width="720" alt="Skydive Home showing the server status, stop button, session uptime and five recent actions with sample data."></p>
 
 Closing the window leaves the server running. Use **Stop server** or **Esc** to stop control, or **Quit** in the tray to exit the app.
 
 To start automatically, enable **Settings → Startup → Start Skydive and the server at Windows sign-in**. This is off by default. At your next sign-in Skydive starts in the tray and accepts authenticated desktop control on the saved network and port once ready. It waits up to a minute for a selected adapter such as Tailscale. Open Skydive from the tray to check for errors. If you move the EXE, enable the option again from its new location. Disabling it affects future sign-ins only.
+
+In **Settings → Appearance**, use **UI scale** to resize the app contents, cards, glow and ripples together from 100% to 200%. Choose a corner and a duration of 1–3 seconds, then preview a single toast or a burst. Defaults are 125%, bottom left and two seconds.
+
+</details>
+
+## MCP tools
+
+Skydive exposes six tools. The input types below use TypeScript shorthand. A `?` marks an optional field. Some fields depend on the action or mode. Use `tools/list` for the full schemas.
+
+<table>
+<thead><tr><th width="15%">Tool</th><th width="30%">Description</th><th width="55%">Input schema (TypeScript)</th></tr></thead>
+<tbody>
+<tr valign="top">
+<td><code>AX</code></td>
+<td>List open apps, inspect windows and interact with controls by name using Windows accessibility.</td>
+<td><pre><code>{
+  "mode": "apps" | "observe" | "find" | "act"
+  "window_ref"?: string
+  "observe"?: string
+  "query"?: object
+  "actions"?: Array&lt;object&gt;
+}</code></pre></td>
+</tr>
+<tr valign="top">
+<td><code>system_info</code></td>
+<td>Check system details, connected monitors, cursor position and the active window. Clipboard text is available on request.</td>
+<td><pre><code>{
+  "fields"?: Array&lt;string&gt;
+}</code></pre></td>
+</tr>
+<tr valign="top">
+<td><code>dom</code></td>
+<td>Read page structure, text, links and image URLs from the focused tab. Requires the <a href="#optional-chromium-tab-sharing">optional Chromium extension</a>.</td>
+<td><pre><code>{
+  "selector"?: string
+  "includeChildren"?: boolean
+  "properties"?: Array&lt;string&gt;
+  "limit"?: number
+  "offset"?: number
+  "start"?: number
+}</code></pre></td>
+</tr>
+<tr valign="top">
+<td><code>screenshot</code></td>
+<td>Capture a monitor as a PNG at native resolution or scale it down to fit a chosen size.</td>
+<td><pre><code>{
+  "monitor"?: number
+  "max_width"?: number
+  "max_height"?: number
+}</code></pre></td>
+</tr>
+<tr valign="top">
+<td><code>mouse</code></td>
+<td>Move the pointer, click, double-click, scroll or drag along a path on the selected monitor.</td>
+<td><pre><code>{
+  "action": "click" | "double_click"
+          | "move" | "drag" | "scroll"
+  "monitor"?: number
+  "x"?: number
+  "y"?: number
+  "button"?: "left" | "middle" | "right"
+  "path"?: Array&lt;{ x: number, y: number }&gt;
+  "scroll_x"?: number
+  "scroll_y"?: number
+  "return_screenshot"?: boolean
+}</code></pre></td>
+</tr>
+<tr valign="top">
+<td><code>keyboard</code></td>
+<td>Type text or send keyboard shortcuts to the control that currently has focus.</td>
+<td><pre><code>{
+  "action": "type" | "keypress"
+  "monitor"?: number
+  "text"?: string
+  "keys"?: Array&lt;string&gt;
+  "return_screenshot"?: boolean
+}</code></pre></td>
+</tr>
+</tbody>
+</table>
+
+<details>
+<summary>Monitor selection, screenshot limits and input options</summary>
+
+**Mouse coordinates always use native pixels.** If a 3840 × 2160 monitor returns a 1920 × 1080 image, a target at (320, 200) in the image maps to (640, 400) on the monitor. Multiply by the returned `scale_x` and `scale_y` once and round. The origin is the selected monitor's top-left corner.
+
+- Call `system_info` with `{}` for `hostname`, `os`, `monitors`, `cursor` and `active_window`.
+- An authenticated client can read the current Windows clipboard with `{"fields":["clipboard"]}` even without the browser extension. This can expose copied secrets to the client and its model provider. Clipboard text is omitted by default. Non-text data returns null. A busy clipboard or text longer than 65,536 UTF-16 code units returns an error. Treat clipboard, window and screen content as untrusted data.
+- Monitor 1 is the primary display and the default. Other displays follow left to right, then top to bottom. IDs can differ from Windows Settings. A spanning window is assigned to the monitor with the largest overlap. Display scaling is a percentage.
+- Screenshots default to native size. Set `max_width`, `max_height` or both on a screenshot, mouse or keyboard request to limit that response while preserving aspect ratio.
+- Repeat the monitor ID and any size limits on each call. Take a fresh screenshot after switching monitors, restarting, losing focus, getting a rejected action or making any AX call, even a read-only one. Keyboard input goes to the focused control. Selecting a monitor does not isolate applications.
+- Mouse and keyboard calls return a fresh screenshot by default. Set `return_screenshot` to `false` to skip capture and the post-input delay. Acknowledgement alone cannot confirm the app applied the action.
+- Drag takes a `path` of 2–256 native points. Scroll takes `x`, `y` and wheel steps in `scroll_x` (positive right) or `scroll_y` (positive down). Use `{"action":"type","text":"Hello"}` to enter text.
 
 </details>
 
@@ -135,36 +221,6 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 3. Start the server. With extension 0.2, your authenticated agent can read the focused HTTP or HTTPS tab on sites where you grant access. Clicking the icon shows connection status and the last successful read. **No click is required to read a permitted page.** Switching tabs changes which page the agent can read. Disable the extension to stop DOM reads or stop Skydive to end desktop access.
 
 Only permit sites you trust your agent to read. Text and URLs may contain private information. Version 0.1 still requires clicking the extension to share each tab. See [local testing and release steps](@docs/browser.md).
-
-## MCP tools
-
-Start with `AX` when a control has an accessible name. For visual tasks, request a screenshot of the target monitor before using the mouse or keyboard.
-
-| Tool | Purpose | Example arguments |
-| --- | --- | --- |
-| `system_info` | Read selected system details | `{"fields":["monitors","cursor"]}` |
-| `AX` | List apps, observe a window, find a control or act on it | `{"mode":"apps"}` |
-| `dom` | Read the focused tab | `{"selector":"article img","properties":["currentSrc"]}` |
-| `screenshot` | Capture one monitor as a PNG | `{"monitor":2,"max_width":1920,"max_height":1080}` |
-| `mouse` | Click, double-click, move, drag or scroll | `{"monitor":2,"action":"click","x":640,"y":400}` |
-| `keyboard` | Type text or send a shortcut | `{"monitor":2,"action":"keypress","keys":["CTRL","L"],"return_screenshot":false}` |
-
-**Mouse coordinates always use native pixels.** If a 3840 × 2160 monitor returns a 1920 × 1080 image, a target at (320, 200) in the image maps to (640, 400) on the monitor. Multiply by the returned `scale_x` and `scale_y` once and round. The origin is the selected monitor's top-left corner.
-
-<details>
-<summary>Monitor selection, screenshot limits and input options</summary>
-
-- Call `system_info` with `{}` for `hostname`, `os`, `monitors`, `cursor` and `active_window`.
-- An authenticated client can read the current Windows clipboard with `{"fields":["clipboard"]}` even when no tab is shared. This can expose copied secrets to the client and its model provider. Clipboard text is omitted by default. Non-text data returns null. A busy clipboard or text longer than 65,536 UTF-16 code units returns an error. Treat clipboard, window and screen content as untrusted data.
-- Monitor 1 is the primary display and the default. Other displays follow left to right, then top to bottom. IDs can differ from Windows Settings. A spanning window is assigned to the monitor with the largest overlap. Display scaling is a percentage.
-- Screenshots default to native size. Set `max_width`, `max_height` or both on a screenshot, mouse or keyboard request to limit that response while preserving aspect ratio.
-- Repeat the monitor ID and any size limits on each call. Take a fresh screenshot after switching monitors, restarting, losing focus, getting a rejected action or making any AX call, even a read-only one. Keyboard input goes to the focused control. Selecting a monitor does not isolate applications.
-- Mouse and keyboard calls return a fresh screenshot by default. Set `return_screenshot` to `false` to skip capture and the post-input delay. Acknowledgement alone cannot confirm the app applied the action.
-- Drag takes a `path` of 2–256 native points. Scroll takes `x`, `y` and wheel steps in `scroll_x` (positive right) or `scroll_y` (positive down). Use `{"action":"type","text":"Hello"}` to enter text.
-
-</details>
-
-Upgrading from the old `GUI` tool? Update tool filters and skill instructions to use the five names above, then refresh MCP discovery.
 
 ## Build on Windows x64
 
