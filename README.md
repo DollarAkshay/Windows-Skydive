@@ -96,7 +96,7 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
 </tr>
 <tr valign="top">
 <td><code>screenshot</code></td>
-<td>Capture a monitor as a JPEG (quality 85 in this build, PNG in v0.2.1). Use native resolution by default or scale down to fit a chosen size.</td>
+<td>Capture a monitor as a JPEG (quality 85 in v0.2.2, PNG in v0.2.1). Use native resolution by default or scale down to fit a chosen size.</td>
 <td><pre><code>{
   "monitor"?: number
   "max_width"?: number

@@ -23,7 +23,7 @@ jobs:
         run: cargo test --locked --workspace
 
       - name: Build portable EXE
-        run: ./build-release.ps1
+        run: ./build-release.ps1 -ReleaseTag $env:GITHUB_REF_NAME
 
       - name: Write changelog from commit titles
         shell: pwsh

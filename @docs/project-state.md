@@ -1,14 +1,14 @@
 # Windows Skydive project handoff
 
-Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.1 release and subsequent JPEG and native input changes. Compare the running server’s tool schemas with the release before choosing input parameters.
+Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.2 app and v0.2.1 browser extension. Compare the running server’s tool schemas with the release before choosing input parameters.
 
 ## What is where
 
 | Component | State at handoff | How to check |
 | --- | --- | --- |
-| Windows app and CLI | Tag `v0.2.1` points to `0f157fa`. The next commit, `fc9ee42`, only changes the README. | Compare `git diff --stat v0.2.1 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
-| Screenshots | The tag sends PNG. New builds send JPEG at quality 85. Coordinates and scale metadata refer to the selected monitor. | Inspect the returned `mimeType`. Check [verification](development.md#verification-record) before distributing a rebuild. |
-| Native input | The tag uses `return_screenshot` and captures by default. New builds use `observe` and acknowledge input by default. | Check the mouse and keyboard schemas in `tools/list`. See [input options](../README.md#choose-what-mouse-and-keyboard-return). |
+| Windows app and CLI | The CLI and portable app share version 0.2.2. | Compare `git diff --stat v0.2.1 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
+| Screenshots | Version 0.2.1 sends PNG. Version 0.2.2 sends JPEG at quality 85. Coordinates and scale metadata refer to the selected monitor. | Inspect the returned `mimeType`. Check [verification](development.md#verification-record) before distributing a rebuild. |
+| Native input | Version 0.2.1 uses `return_screenshot` and captures by default. Version 0.2.2 uses `observe` and acknowledge input by default. | Check the mouse and keyboard schemas in `tools/list`. See [input options](../README.md#choose-what-mouse-and-keyboard-return). |
 | Chromium extension | [Manifest](../extension/manifest.json) and local ZIP are 0.2.1. The Web Store update has a separate review process. A prepared listing or ZIP does not establish approval. | Check the installed version in the target profile and the developer dashboard before claiming public availability. |
 | Hermes | [SKILL.md](../SKILL.md) is the repository guide. A customized Hermes skill was prepared separately as `dist/hermes/skydive/SKILL.md` v1.1.0. | The latter is an ignored, machine-specific handoff. Preserve its routing rules locally. Installation in Hermes was not confirmed. |
 
@@ -38,7 +38,7 @@ Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This sna
 ## Next checks
 
 - Run [offline checks](development.md#work-locally-without-connecting-a-desktop) first. For live testing obtain authorization for the target PC and actions. Verify JPEG rendering in Hermes, focus changes between two browsers, and connection recovery after a server restart.
-- [Release workflow](../.github/workflows/release.yml) runs on a pushed version tag, tests the workspace, builds the portable EXE and publishes that EXE with commit-title notes. A master push alone does not publish a release. Do not reuse an existing tag for the local JPEG and input changes.
+- [Release workflow](../.github/workflows/release.yml) runs on a pushed version tag, tests the workspace, builds the portable EXE and publishes that EXE with commit-title notes. A master push alone does not publish a release. Use a new tag for each release.
 - [Web Store handoff](web-store.md) covers the permission justifications, assets and public policy. The extension ZIP is submitted separately. Do not infer a registry change or a browser installation from a successful Git push.
 
 Update this snapshot when release status or validation changes. Keep protocol details in [architecture](architecture.md), procedures in [development](development.md) and [browser integration](browser.md), and source dependencies in the [change map](change-map.md).

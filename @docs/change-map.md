@@ -56,7 +56,7 @@ For a lifecycle change, simulate a closed pipe and a mismatched response ID. On 
 
 [Cargo.toml](../Cargo.toml) defines the CLI package and workspace. [desktop/Cargo.toml](../desktop/Cargo.toml) names the tray package and depends on the root library by path. [desktop/build.rs](../desktop/build.rs) runs the Tauri build. [Cargo.lock](../Cargo.lock) records dependency resolution. Local releases and the tag workflow use [build-release.ps1](../build-release.ps1) to replace the portable EXE and its checksum in `dist/`.
 
-When changing versions, compare both manifests, the Tauri version and the MCP version emitted by the library. When renaming, also check Rust crate imports, client and server identity, window and tray labels, [the icon](../desktop/icons/icon.ico), package names and the [release handoff](development.md#release-handoff). A successful CLI build alone misses the embedded frontend.
+When changing versions, compare both manifests, the Tauri version, the app version in [SKILL.md](../SKILL.md) and the MCP version emitted by the library. When renaming, also check Rust crate imports, client and server identity, window and tray labels, [the icon](../desktop/icons/icon.ico), package names and the [release handoff](development.md#release-handoff). A successful CLI build alone misses the embedded frontend.
 
 ## Keeping the map current
 

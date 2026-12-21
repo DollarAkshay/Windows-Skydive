@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**v0.2.2 release preparation.** All 33 offline Rust tests, five mock browser worker tests and both synthetic native host protocols passed. The portable EXE reported 0.2.2 and matched its SHA-256 file. An isolated extraction matched all four entries in `bin/hcu.zip`, reused unchanged files and repaired a modified copy. No live desktop, browser or Hermes session was used.
+
 **Native input and JPEG screenshots, based on `894edd3`.** Formatting, all 33 offline workspace tests and both release builds passed. Mock discovery checks the three observation modes and the default. Synthetic frames check keyboard and mouse eligibility after focus and monitor changes. The `bounded_jpeg` test decodes a synthetic red 1920 × 1080 image and checks its MIME type, dimensions and color channels. Live focus timing, input delivery, desktop capture and Hermes integration remain unverified.
 
 **v0.2.1 release preparation.** The portable build reported 0.2.1. The SHA-256 check and isolated extraction, reuse and recovery checks passed against the four bundled files. Both native relay protocols passed with simulated endpoints. The local versioned ZIP matched the extension source at packaging time. No live Chrome to Hermes round trip or public store approval was established by these checks. See the [project handoff](project-state.md) before comparing a local build to the tag.
@@ -86,7 +88,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 
 When preparing a release, Codex follows these steps.
 
-1. Finish the code, README and workflow changes. Update the version in both Cargo manifests, Cargo.lock and desktop/tauri.conf.json.
+1. Finish the code, README and workflow changes. Update the version in both Cargo manifests, Cargo.lock, desktop/tauri.conf.json and the app version in [SKILL.md](../SKILL.md).
 2. Run the workspace tests, build the portable EXE and verify the packaged runtime.
 3. Commit the release changes. Check that the working tree is clean and the final commit includes all release files.
 4. Create an annotated local tag with `git tag -a vX.Y.Z -m "Windows Skydive vX.Y.Z" HEAD`, substituting the release version. Verify the tag points to HEAD and report the tag and commit. The word “release” in a commit message alone does not trigger tagging.
@@ -94,6 +96,8 @@ When preparing a release, Codex follows these steps.
 The user pushes the commits and tag. Codex never pushes either. Pushing the version tag triggers GitHub Actions to test, build and publish the EXE with a changelog generated from commit titles.
 
 ### Build the portable EXE
+
+The [release workflow](../.github/workflows/release.yml) passes the pushed tag as `-ReleaseTag`. The script rejects a tag that differs from `v` followed by the version in `desktop/tauri.conf.json`. Local builds can omit the tag.
 
 The portable build reads the four entries at the root of the tracked `bin/hcu.zip` with Windows tar.exe. Keep the same four filenames when replacing the archive. No loose files are needed. To build from an unpacked copy instead, set `HCU_RUNTIME_DIR` to the directory containing the same four entries.
 

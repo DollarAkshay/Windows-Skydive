@@ -1,6 +1,13 @@
+param([string]$ReleaseTag)
+
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
+    $version = (Get-Content -Raw -LiteralPath desktop/tauri.conf.json | ConvertFrom-Json).version
+    if ($ReleaseTag -and $ReleaseTag -cne "v$version") {
+        throw "Release tag $ReleaseTag does not match the app version v$version."
+    }
+
     cargo build --locked --release -p windows-skydive-gui --features portable
     if ($LASTEXITCODE) { throw 'Portable build failed.' }
 
