@@ -1,12 +1,12 @@
 # Windows Skydive extension privacy policy
 
-Version 0.2 · December 21, 2026
+Version 0.2.1 · December 21, 2026
 
 The Windows Skydive Chrome extension lets an assistant connected to your Windows Skydive MCP server read the focused tab on websites you allow.
 
 ## What the extension reads
 
-Version 0.2 connects automatically while your browser is focused. When the server is running, your authenticated client can read the active, visible HTTP or HTTPS page on permitted sites without an extra click. Switching tabs changes which page is accessible. The extension checks the tab URL and focus, excludes incognito, and displays the active domain in the popup. Opening the popup does not request page content.
+Version 0.2.1 stays connected when you switch windows. An unfocused browser can receive the query arguments but rejects the request before reading page content. When the server is running, your authenticated client can read the active, visible HTTP or HTTPS page on permitted sites without an extra click. Switching tabs changes which page is accessible. The extension checks the tab URL and focus, excludes incognito, and displays the active domain in the popup. Opening the popup does not request page content.
 
 Requests can return page structure, text, links, image and media URLs, and HTML attributes. Results can include information outside the visible area, personal messages, account details or private links. Allow access only to sites whose contents you are comfortable sending to your client and its model provider.
 

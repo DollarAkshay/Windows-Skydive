@@ -2,9 +2,11 @@
 
 ## Chrome Web Store listing draft
 
-Windows Skydive lets your connected AI assistant read text, links and image URLs in the focused tab on websites you allow. While the server runs, reads follow the active tab automatically, without a separate sharing click. Open the toolbar popup to check the connection, current domain and last successful read.
+This companion extension for the Windows Skydive MCP server gives your AI agent read-only access to the focused browser tab. Your agent can use the dom tool to read page structure, text, links and image URLs.
 
-Requires Windows Skydive and its native host. Restrict site access in browser settings, disable the extension to stop DOM reads or stop the server to end desktop access. Your MCP client may run remotely and send results to a model provider.
+The desktop app is required. While the server is running, your connected agent can request page content on sites you allow without a click for each tab. Switching tabs changes which page the agent can read. Open the extension popup to see the connection status, current domain and last successful read.
+
+You can restrict site access in your browser settings or disable the extension to stop DOM reads. Your MCP client may run remotely and send results to a model provider.
 
 ## Single purpose
 
@@ -18,7 +20,7 @@ Read the focused page on permitted websites for the user's connected Windows Sky
 
 ## Reviewer test steps
 
-Use the matching 0.2-compatible desktop build. In Settings select Set up extension. Start the server, focus a regular page and check the popup for Connected. Close the popup, request dom from a configured MCP client and reopen the popup to check Last read. Stop the server and verify Offline.
+Use the matching 0.2-compatible desktop build. Launch the Windows Skydive desktop app to register the native host. Start the server, focus a regular page and check the popup for Connected. Close the popup, request dom from a configured MCP client and reopen the popup to check Last read. Stop the server and verify Offline.
 
 ## Privacy disclosure for review
 
