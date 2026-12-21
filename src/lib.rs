@@ -339,7 +339,7 @@ pub async fn run_with_runtime(
         PORT,
         network,
         ready,
-        |_, _, _| {},
+        |_, _, _, _| {},
         indicators::ToastSettings::default,
     )
     .await
@@ -347,12 +347,12 @@ pub async fn run_with_runtime(
 
 // Stop, Escape or child exit can cancel exchange after Windows received input.
 // In that case there is no reply to confirm the outcome.
-struct PendingCall<F: FnOnce(Option<&Value>)>(Option<F>);
+struct PendingCall<F: FnOnce(Option<&Value>, Option<dom::BrowserRead>)>(Option<F>);
 
-impl<F: FnOnce(Option<&Value>)> Drop for PendingCall<F> {
+impl<F: FnOnce(Option<&Value>, Option<dom::BrowserRead>)> Drop for PendingCall<F> {
     fn drop(&mut self) {
         if let Some(finish) = self.0.take() {
-            finish(None)
+            finish(None, None)
         }
     }
 }
@@ -362,7 +362,7 @@ pub async fn serve_desktop(
     port: u16,
     network: String,
     ready: impl FnOnce(String),
-    record: impl Fn(&Value, Option<&Value>, Duration),
+    record: impl Fn(&Value, Option<&Value>, Duration, Option<dom::BrowserRead>),
     toast_settings: impl Fn() -> indicators::ToastSettings,
 ) -> Result<()> {
     for file in [
@@ -470,10 +470,15 @@ pub async fn serve_desktop(
             let showing =
                 q["method"] == "tools/call" && renderer.begin(&q["params"], toast_settings());
             let mut pending = PendingCall((q["method"] == "tools/call").then_some(
-                |response: Option<&Value>| record(&q["params"], response, start.elapsed()),
+                |response: Option<&Value>, read| {
+                    record(&q["params"], response, start.elapsed(), read)
+                },
             ));
+            let mut read = None;
             let r = if q["method"] == "tools/call" && q["params"]["name"] == "dom" {
-                Ok(dom::call(&q, browser.as_mut()).await)
+                let (response, details) = dom::call(&q, browser.as_mut()).await;
+                read = details;
+                Ok(response)
             } else if q["method"] == "tools/call" && q["params"]["name"] != "AX" {
                 Ok(gui::call(&q, &mut frame).await)
             } else {
@@ -511,7 +516,7 @@ pub async fn serve_desktop(
                 renderer.end(clicked);
             }
             if let Some(finish) = pending.0.take() {
-                finish(r.as_ref().ok());
+                finish(r.as_ref().ok(), read);
             }
             let _ = reply.send(r?);
         }

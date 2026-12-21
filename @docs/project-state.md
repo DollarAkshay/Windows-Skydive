@@ -1,15 +1,15 @@
 # Windows Skydive project handoff
 
-Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.2 app and v0.2.1 browser extension. Compare the running server’s tool schemas with the release before choosing input parameters.
+Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.2 app release and subsequent local Browser log changes. Compare the running server’s tool schemas with the release before choosing input parameters.
 
 ## What is where
 
 | Component | State at handoff | How to check |
 | --- | --- | --- |
-| Windows app and CLI | The CLI and portable app share version 0.2.2. | Compare `git diff --stat v0.2.1 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
+| Windows app and CLI | The CLI and portable app share version 0.2.2. [Release v0.2.2](https://github.com/DollarAkshay/Windows-Skydive/releases/tag/v0.2.2) points to `090b342`. | Compare `git diff --stat v0.2.2 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
 | Screenshots | Version 0.2.1 sends PNG. Version 0.2.2 sends JPEG at quality 85. Coordinates and scale metadata refer to the selected monitor. | Inspect the returned `mimeType`. Check [verification](development.md#verification-record) before distributing a rebuild. |
-| Native input | Version 0.2.1 uses `return_screenshot` and captures by default. Version 0.2.2 uses `observe` and acknowledge input by default. | Check the mouse and keyboard schemas in `tools/list`. See [input options](../README.md#choose-what-mouse-and-keyboard-return). |
-| Chromium extension | [Manifest](../extension/manifest.json) and local ZIP are 0.2.1. The Web Store update has a separate review process. A prepared listing or ZIP does not establish approval. | Check the installed version in the target profile and the developer dashboard before claiming public availability. |
+| Native input | Version 0.2.1 uses `return_screenshot` and captures by default. Version 0.2.2 uses `observe` and acknowledges input by default. | Check the mouse and keyboard schemas in `tools/list`. See [input options](../README.md#choose-what-mouse-and-keyboard-return). |
+| Chromium extension | [Manifest](../extension/manifest.json) is at 0.2.2 locally. Showing hostnames and per-call row counts needs both the new extension and the updated desktop build. The published v0.2.2 EXE predates this change. The Web Store update has a separate review process. A prepared listing or ZIP does not establish approval. | Check the installed version in the target profile and the developer dashboard before claiming public availability. |
 | Hermes | [SKILL.md](../SKILL.md) is the repository guide. A customized Hermes skill was prepared separately as `dist/hermes/skydive/SKILL.md` v1.1.0. | The latter is an ignored, machine-specific handoff. Preserve its routing rules locally. Installation in Hermes was not confirmed. |
 
 ## Follow a request

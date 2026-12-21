@@ -10,8 +10,8 @@ try {
   const check = (ok, message) => { if (!ok) throw Error(message); };
   function read(args) {
     const {text} = readPage(args);
-    check(text.length <= 12000, 'size');
     const split = text.indexOf('\n');
+    check(text.length - split - 1 <= 25_000, 'page data size');
     return {meta: JSON.parse(text.slice(0,split)), data:text.slice(split+1)};
   }
   const tree = read({}).data;
@@ -37,6 +37,11 @@ try {
     let next = {}, output = '';
     for (let i=0; next && i<10; i++) {
       const result = read({selector:'p',properties,...next});
+      if (i === 0) {
+        // The JSON prefix puts an emoji across the cutoff. Keep it on the next page.
+        const size = properties ? 24_999 : 25_000;
+        check(result.data.length === size && result.meta.next.start === size, 'first page size');
+      }
       next = result.meta.next;
       output += result.data;
     }

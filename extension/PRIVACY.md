@@ -1,12 +1,12 @@
 # Windows Skydive extension privacy policy
 
-Version 0.2.1 · December 21, 2026
+Version 0.2.2 · December 22, 2026
 
 The Windows Skydive Chrome extension lets an assistant connected to your Windows Skydive MCP server read the focused tab on websites you allow.
 
 ## What the extension reads
 
-Version 0.2.1 stays connected when you switch windows. An unfocused browser can receive the query arguments but rejects the request before reading page content. When the server is running, your authenticated client can read the active, visible HTTP or HTTPS page on permitted sites without an extra click. Switching tabs changes which page is accessible. The extension checks the tab URL and focus, excludes incognito, and displays the active domain in the popup. Opening the popup does not request page content.
+The extension stays connected when you switch windows. An unfocused browser can receive the query arguments but rejects the request before reading page content. When the server is running, your authenticated client can read the active, visible HTTP or HTTPS page on permitted sites without an extra click. Switching tabs changes which page is accessible. The extension checks the tab URL and focus, excludes incognito, and displays the active domain in the popup. Opening the popup does not request page content.
 
 Requests can return page structure, text, links, image and media URLs, and HTML attributes. Results can include information outside the visible area, personal messages, account details or private links. Allow access only to sites whose contents you are comfortable sending to your client and its model provider.
 
@@ -18,7 +18,7 @@ The extension does not send page contents to the developer or analytics services
 
 ## Storage and controls
 
-The worker keeps only the latest successful read summary in memory for the popup, including domain, request category, time and, where applicable, result count. It does not save page contents or browsing history. For browser reads, the Windows app records the action, time, duration and result status in local activity history. It omits the query and page contents. You can change retention or clear history in Skydive Settings.
+The worker keeps only the latest successful read summary in memory for the popup, including domain, request category, time and, where applicable, result count. It does not save page contents or browsing history. The Windows app records the action, time, duration and result status. Starting with extension 0.2.2, successful reads also send the hostname and returned row count to the local app. Compatible desktop builds save those details and match counts in plaintext activity logs. This can reveal which sites the agent read, including subdomains. The added log fields stay local. The browser log omits full URLs, selectors and page contents. Logs are kept for 30 days by default. Change retention or clear logs in Skydive Settings under Activity history.
 
 Disable the extension to stop DOM reads or remove its access to specific sites through your browser’s extension settings. Version 0.1 instead requires a click to share one tab and stops sharing on a second click, tab switch, reload or close. It cannot recall results already sent. To delete those results, use the controls provided by your MCP client and any model provider it uses. Stop the Skydive server to end access through its other desktop tools as well.
 

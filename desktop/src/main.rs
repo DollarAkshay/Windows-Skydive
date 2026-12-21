@@ -151,7 +151,7 @@ async fn run(
         port,
         network,
         ready,
-        |p, r, t| summary::record(&log, p, r, t),
+        |p, r, t, read| summary::record(&log, p, r, t, read),
         || state.lock().unwrap().settings.toast,
     )
     .await

@@ -117,6 +117,8 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
   "scroll_x"?: number
   "scroll_y"?: number
   "observe"?: "none" | "focus" | "screenshot"
+  "max_width"?: number
+  "max_height"?: number
 }</code></pre></td>
 </tr>
 <tr valign="top">
@@ -128,6 +130,8 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
   "text"?: string
   "keys"?: Array&lt;string&gt;
   "observe"?: "none" | "focus" | "screenshot"
+  "max_width"?: number
+  "max_height"?: number
 }</code></pre></td>
 </tr>
 </tbody>
@@ -147,7 +151,7 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
 
 ### Choose what mouse and keyboard return
 
-Refresh MCP discovery after upgrading from v0.2.1. Replace `return_screenshot: true` with `observe: "screenshot"` and omit `return_screenshot: false`. The new schema rejects the old parameter.
+After upgrading from v0.2.1, refresh MCP discovery and update the client's [Skydive skill](SKILL.md). Remove `return_screenshot` from mouse and keyboard calls. To keep the old default of receiving an image after every action, explicitly request `"observe":"screenshot"`. The image size limits apply only when requesting a screenshot.
 
 | `observe` | Added wait | Result |
 | --- | --- | --- |
@@ -155,7 +159,7 @@ Refresh MCP discovery after upgrading from v0.2.1. Replace `return_screenshot: t
 | `"focus"` | 250 ms | Updates the keyboard target and returns the active window title, process name and monitor when available. |
 | `"screenshot"` | 250 ms | Returns focus details, a JPEG and coordinate scale factors. |
 
-For example, send `{"action":"keypress","keys":["WIN"],"observe":"focus"}` and check that Start received focus before typing. A new window needs a screenshot before mouse input. A standalone `screenshot` has no added wait.
+For example, send `{"action":"keypress","keys":["WIN"],"observe":"focus"}` and check that Start received focus before typing. The 250 ms wait does not guarantee the app is ready. If the reported window is unexpected or focus is unavailable, inspect the screen before continuing. A new window needs a screenshot before mouse input. A standalone `screenshot` has no added wait.
 
 A focus mismatch rejects input and reports the current window without accepting it as the new target. Take a fresh screenshot before retrying. Reading `system_info.active_window` does not refresh the target.
 
@@ -167,7 +171,7 @@ Search by action or category, filter by date or category, and hover over a row t
 
 <p align="center"><img src="@docs/images/logs.png" width="720" alt="Today's sample activity with search, category filters and five timestamped calls showing their results."></p>
 
-Select **Browser** or search for `dom` to see browser reads, including older DOM and “Read browser page” entries. New entries distinguish page structure, visible text, links, image URLs and other element properties. Logs omit selectors, URLs and page contents.
+Select **Browser** or search for `dom` to see browser reads, including older DOM and “Read browser page” entries. With extension 0.2.2 and a desktop build supporting browser details, successful reads show the hostname and action, for example `example.org · 10 of 142 links`. Counts refer to rows returned in this call and total matches, including duplicates. Older extensions can report total matches without a hostname. Browser logs omit selectors, full URLs and page contents.
 
 Home shows the last five requests. Logs shows 100 per page. A requested post-input screenshot shares the input's row. A separate screenshot request gets its own row. A failed batch may have completed some actions.
 
@@ -175,7 +179,7 @@ Home shows the last five requests. Logs shows 100 per page. A requested post-inp
 <details>
 <summary>Local storage and privacy</summary>
 
-The desktop app stores `settings.json` and daily `logs\YYYY-MM-DD.jsonl` files under `%LOCALAPPDATA%\Windows-Skydive`. Logs are plaintext. They may include app names, control labels, window names, references, coordinates and shortcuts. They omit typed text fields, images, clipboard contents and raw tool payloads.
+The desktop app stores `settings.json` and daily `logs\YYYY-MM-DD.jsonl` files under `%LOCALAPPDATA%\Windows-Skydive`. Logs are plaintext. They may include website hostnames, app names, control labels, window names, references, coordinates and shortcuts. They omit typed text fields, images, clipboard contents and raw tool payloads.
 
 Retention defaults to 30 days. Older files are removed on launch, when retention changes and on the first write of a new local day. **Clear logs** permanently removes dated files after confirmation. New activity is logged immediately.
 

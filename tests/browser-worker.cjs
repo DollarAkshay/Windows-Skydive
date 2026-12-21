@@ -61,6 +61,9 @@ test('follows the focused tab and keeps only the latest summary',async()=>{
   assert.equal(requests[0].target.tabId,42);
   assert.equal(requests[0].args[1],'https://example.org');
   assert.equal(port.sent.at(-1).text,'private result');
+  assert.equal(port.sent.at(-1).domain,'example.org');
+  assert.equal(port.sent.at(-1).count,3);
+  assert.doesNotMatch(JSON.stringify(port.sent.at(-1)),/secret|currentSrc/);
   tab.id=71;
   tab.url='https://other.example/test';
   const data=await state();
@@ -72,6 +75,9 @@ test('follows the focused tab and keeps only the latest summary',async()=>{
   assert.equal(requests[1].target.tabId,71);
   assert.equal((await state()).last.action,'Page text');
   assert.equal((await state()).last.domain,'other.example');
+  await send({properties:['href','innerText']});
+  assert.equal((await state()).last.action,'3 links');
+  assert.equal(port.sent.at(-1).domain,'other.example');
 });
 
 test('blocks private, restricted and unfocused pages',async()=>{
@@ -86,6 +92,7 @@ test('blocks private, restricted and unfocused pages',async()=>{
   await send({});
   assert.equal(requests.length,0);
   assert.equal(port.sent.at(-1).error,true);
+  assert.equal(port.sent.at(-1).domain,undefined);
 });
 
 test('stays connected on blur and rechecks focus before reading',async()=>{

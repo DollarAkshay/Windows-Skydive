@@ -22,13 +22,13 @@ async function activeTab(win) {
 }
 
 function summary({selector, properties}, count) {
-  if (properties?.includes('innerText')) return 'Page text';
   if (properties?.includes('href')) return count === 1 ? '1 link' : count + ' links';
   if (properties?.some(p => p === 'currentSrc' || p === 'src')) {
     const kind = /\bimg\b/i.test(selector) ? 'image URL' : 'source URL';
     return count + ' ' + kind + (count === 1 ? '' : 's');
   }
-  if (!selector) return 'Page snapshot';
+  if (properties?.includes('innerText')) return 'Page text';
+  if (!selector && !properties) return 'Page snapshot';
   return count === 1 ? '1 element' : count + ' elements';
 }
 
@@ -51,8 +51,9 @@ async function read(request, source) {
     });
     if (port !== source) return;
     const {text, error, count} = reply.result;
-    if (!error) last = {domain:tab.domain, action:summary(request,count), at:Date.now()};
-    source.postMessage({text, error:!!error});
+    if (error) return source.postMessage({text, error:true});
+    last = {domain:tab.domain, action:summary(request,count), at:Date.now()};
+    source.postMessage({text, error:false, domain:tab.domain, count});
   } catch {
     if (port === source) source.postMessage({error:true,text:'Cannot read this page. Check the extension’s site access.'});
   }

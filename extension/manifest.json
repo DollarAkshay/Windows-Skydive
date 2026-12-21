@@ -4,7 +4,7 @@
     "incognito": "not_allowed",
     "name": "Windows Skydive",
     "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm+F4/YP2jb2E6DbSrQRabiZAXLcbdsgCcLgO8HuwnXkEuVV7mNjZknK1NaQGr2v5hUO3mXj+W1dWLhpKmToJbGOKC9q4lMX/yx6Wimgx9aLwIxhGQvDfTrMSRcbu84epJOafJzaCnygx+WLCZkPfR+8ORE7Clp5iv//v96IcEz8tpwbHrrB7llMlgcdDN8tdovt8tpXvl/D5wHmI10Gi3+LStUWgLA9NlUa9niyUjDxwXmVsnAl2nk5kMC9IpQJoVvsEg2f75wAS/vYQdjFNUT5XEOALOvdoQj9pHKe8gPxp1HSOhzdkv7b3Xg2BgKFbPpgN8Z2c/CDRCqitpUau4QIDAQAB",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "description": "Let your connected Skydive agent read the focused tab on permitted websites. Check connection status and the last read.",
     "permissions": [
         "scripting",

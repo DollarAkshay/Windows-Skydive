@@ -115,24 +115,70 @@ impl Browser {
     }
 }
 
+// Only the local activity recorder receives these fields.
+#[derive(Debug, PartialEq)]
+pub struct BrowserRead {
+    pub domain: Option<String>,
+    pub count: Option<u64>,
+    pub matches: u64,
+    pub partial: bool,
+}
+
+fn browser_read(reply: &Value, text: &str, args: &Value) -> Option<BrowserRead> {
+    let (header, _) = text.split_once('\n')?;
+    let header: Value = serde_json::from_str(header).ok()?;
+    let matches = header["matches"].as_u64()?;
+    let domain = reply["domain"]
+        .as_str()
+        .filter(|host| {
+            (1..=253).contains(&host.len())
+                && (host
+                    .strip_prefix('[')
+                    .and_then(|s| s.strip_suffix(']'))
+                    .is_some_and(|s| s.parse::<std::net::Ipv6Addr>().is_ok())
+                    || host
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)))
+        })
+        .map(str::to_owned);
+    let count = reply["count"]
+        .as_u64()
+        .filter(|&n| n <= 100 && n <= matches);
+    let partial = args["start"].as_u64().unwrap_or(0) > 0 || header["next"]["start"].is_number();
+    Some(BrowserRead {
+        domain,
+        count,
+        matches,
+        partial,
+    })
+}
+
 async fn query(
     stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
     args: Value,
-) -> Result<(bool, String)> {
+) -> Result<(bool, String, Option<BrowserRead>)> {
     let bytes = serde_json::to_vec(&args)?;
     stream.write_u32_le(bytes.len() as u32).await?;
     stream.write_all(&bytes).await?;
     let size = stream.read_u32_le().await?;
-    ensure!(size <= 98304, "Response too large");
+    // JSON can escape each of the 25,000 page units as six bytes.
+    ensure!(size <= 160 * 1024, "Response too large");
     let mut buf = vec![0; size as usize];
     stream.read_exact(&mut buf).await?;
     let reply: Value = serde_json::from_slice(&buf)?;
     let text = reply["text"].as_str().context("Missing text")?;
-    ensure!(text.chars().count() <= 12000, "Response too large");
-    Ok((reply["error"] == true, text.into()))
+    // Allow room for the pagination header above the page data.
+    ensure!(text.encode_utf16().count() <= 25_500, "Response too large");
+    let error = reply["error"] == true;
+    let read = if error {
+        None
+    } else {
+        browser_read(&reply, text, &args)
+    };
+    Ok((error, text.into(), read))
 }
 
-pub(crate) async fn call(q: &Value, browser: Option<&mut Browser>) -> Value {
+pub(crate) async fn call(q: &Value, browser: Option<&mut Browser>) -> (Value, Option<BrowserRead>) {
     let result: Result<_> = async {
         let args = arguments(q)?;
         let browser = browser.context("Browser pipe unavailable. Restart Skydive.")?;
@@ -142,7 +188,7 @@ pub(crate) async fn call(q: &Value, browser: Option<&mut Browser>) -> Value {
         let peers = &mut browser.peers;
         for i in (0..peers.len()).rev() {
             match tokio::time::timeout_at(deadline, query(&mut peers[i], args.clone())).await {
-                Ok(Ok((true, message)))
+                Ok(Ok((true, message, _)))
                     if message == "unfocused"
                         || message == "Focus the shared tab before reading." =>
                 {
@@ -164,8 +210,11 @@ pub(crate) async fn call(q: &Value, browser: Option<&mut Browser>) -> Value {
         anyhow::bail!("Focus a supported browser tab and check the Skydive extension status.")
     }
     .await;
-    let (error, text) = result.unwrap_or_else(|e| (true, e.to_string()));
-    json!({"jsonrpc":"2.0","id":q["id"],"result":{"isError":error,"content":[{"type":"text","text":text}]}})
+    let (error, text, read) = result.unwrap_or_else(|e| (true, e.to_string(), None));
+    (
+        json!({"jsonrpc":"2.0","id":q["id"],"result":{"isError":error,"content":[{"type":"text","text":text}]}}),
+        read,
+    )
 }
 
 #[cfg(test)]
@@ -219,12 +268,12 @@ mod tests {
         let requests = async {
             for expected in ["first", "second"] {
                 assert_eq!(
-                    call(&q, Some(&mut browser)).await["result"]["content"][0]["text"],
+                    call(&q, Some(&mut browser)).await.0["result"]["content"][0]["text"],
                     expected
                 );
             }
             assert_eq!(
-                call(&q, Some(&mut browser)).await["result"]["isError"],
+                call(&q, Some(&mut browser)).await.0["result"]["isError"],
                 true
             );
         };
@@ -245,7 +294,7 @@ mod tests {
     async fn reconnects_after_browser_disconnects() {
         let (name, mut browser) = fixture();
         let q = json!({"id":5,"params":{"name":"dom","arguments":{}}});
-        let disconnected = call(&q, Some(&mut browser)).await;
+        let (disconnected, _) = call(&q, Some(&mut browser)).await;
         assert_eq!(disconnected["result"]["isError"], true);
         assert!(
             disconnected["result"]["content"][0]["text"]
@@ -265,19 +314,52 @@ mod tests {
                 let mut args = [0; 2];
                 peer.read_exact(&mut args).await.unwrap();
                 assert_eq!(&args, b"{}");
-                let reply = br#"{"text":"page"}"#;
+                let reply = br#"{"text":"{\"matches\":12,\"next\":{\"offset\":3}}\npage","domain":"example.org","count":3}"#;
                 peer.write_u32_le(reply.len() as u32).await.unwrap();
                 peer.write_all(reply).await.unwrap();
             };
-            let (response, _) = tokio::join!(call(&q, Some(&mut browser)), mock);
+            let ((response, read), _) = tokio::join!(call(&q, Some(&mut browser)), mock);
             assert_eq!(response["id"], 5);
-            assert_eq!(response["result"]["content"][0]["text"], "page");
+            assert_eq!(
+                response["result"]["content"][0]["text"],
+                "{\"matches\":12,\"next\":{\"offset\":3}}\npage"
+            );
+            assert!(!response.to_string().contains("example.org"));
+            assert_eq!(
+                read,
+                Some(BrowserRead {
+                    domain: Some("example.org".into()),
+                    count: Some(3),
+                    matches: 12,
+                    partial: false,
+                })
+            );
             drop(peer);
             timeout(Duration::from_secs(2), browser.wait())
                 .await
                 .unwrap();
             assert!(browser.peers.is_empty());
         }
+    }
+
+    #[test]
+    fn browser_log_metadata_omits_urls_and_marks_split_rows() {
+        let text = "{\"matches\":2,\"next\":null}\nexample";
+        let legacy = browser_read(&json!({}), text, &json!({})).unwrap();
+        assert_eq!(
+            legacy,
+            BrowserRead {
+                domain: None,
+                count: None,
+                matches: 2,
+                partial: false
+            }
+        );
+        let reply = json!({"domain":"example.org/path?private","count":1});
+        let read = browser_read(&reply, text, &json!({"start":12})).unwrap();
+        assert!(read.domain.is_none() && read.partial);
+        let first = "{\"matches\":2,\"next\":{\"offset\":0,\"start\":12}}\nfragment";
+        assert!(browser_read(&reply, first, &json!({})).unwrap().partial);
     }
 
     #[tokio::test]
@@ -297,15 +379,16 @@ mod tests {
         )
         .unwrap();
         let (mut bridge, mut peer) = tokio::io::duplex(4096);
+        let text = format!("{{\"matches\":1,\"next\":null}}\n{}", "\0".repeat(25_000));
         let mock = async {
             let mut buf = vec![0; peer.read_u32_le().await.unwrap() as usize];
             peer.read_exact(&mut buf).await.unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&buf).unwrap(), args);
-            let reply = br#"{"text":"sample"}"#;
+            let reply = serde_json::to_vec(&json!({"text": text})).unwrap();
             peer.write_u32_le(reply.len() as u32).await.unwrap();
-            peer.write_all(reply).await.unwrap();
+            peer.write_all(&reply).await.unwrap();
         };
         let (answer, _) = tokio::join!(query(&mut bridge, args.clone()), mock);
-        assert_eq!(answer.unwrap(), (false, "sample".into()));
+        assert_eq!(answer.unwrap().1, text);
     }
 }

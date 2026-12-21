@@ -1,6 +1,7 @@
 use crate::activity::Log;
 use serde_json::Value;
 use std::time::Duration;
+use windows_skydive::dom::BrowserRead;
 
 fn point(a: &Value) -> Option<String> {
     Some(format!("({}, {})", a["x"].as_i64()?, a["y"].as_i64()?))
@@ -101,22 +102,60 @@ fn with_ref(mut label: String, a: &Value) -> String {
     label
 }
 
-pub fn describe(params: &Value) -> (&'static str, String) {
+fn browser_title(args: &Value, read: Option<BrowserRead>) -> String {
+    let (action, unit) = match args["properties"].as_array() {
+        None => ("Read page structure", "element"),
+        Some(fields) if fields.iter().any(|p| p == "href") => ("Get links", "link"),
+        Some(fields) if fields.iter().any(|p| p == "currentSrc" || p == "src") => {
+            if args["selector"].as_str().is_some_and(|s| {
+                s.split(|c: char| !c.is_ascii_alphanumeric())
+                    .any(|tag| tag.eq_ignore_ascii_case("img"))
+            }) {
+                ("Get image URLs", "image URL")
+            } else {
+                ("Get source URLs", "source URL")
+            }
+        }
+        Some(fields) if fields.iter().any(|p| p == "innerText") => {
+            ("Read visible text", "text row")
+        }
+        Some(_) => ("Read element properties", "element"),
+    };
+    let Some(read) = read else {
+        return action.into();
+    };
+    let site = read
+        .domain
+        .map(|host| format!("{host} · "))
+        .unwrap_or_default();
+    let total = read.matches;
+    if read.partial {
+        return format!("{site}{action} · Partial row");
+    }
+    let Some(n) = read.count else {
+        let noun = if total == 1 { "match" } else { "matches" };
+        return format!("{site}{action} · {total} {noun}");
+    };
+    if n == 1 && total == 1 && matches!(unit, "element" | "text row") {
+        return format!("{site}{action}");
+    }
+    let count = if n == total {
+        n.to_string()
+    } else {
+        format!("{n} of {total}")
+    };
+    let plural = if total == 1 { "" } else { "s" };
+    if unit == "element" {
+        return format!("{site}{action} · {count} element{plural}");
+    }
+    format!("{site}{count} {unit}{plural}")
+}
+
+fn describe(params: &Value, read: Option<BrowserRead>) -> (&'static str, String) {
     let args = &params["arguments"];
     let monitor = args["monitor"].as_u64().unwrap_or(1);
     match params["name"].as_str() {
-        Some("dom") => {
-            let title = match args["properties"].as_array() {
-                None => "Read page structure",
-                Some(fields) if fields.iter().any(|p| p == "href") => "Get links",
-                Some(fields) if fields.iter().any(|p| p == "currentSrc" || p == "src") => {
-                    "Get image URLs"
-                }
-                Some(fields) if fields.iter().any(|p| p == "innerText") => "Read visible text",
-                Some(_) => "Read element properties",
-            };
-            return ("Browser", title.into());
-        }
+        Some("dom") => return ("Browser", browser_title(args, read)),
         Some("system_info")
             if args["fields"]
                 .as_array()
@@ -171,14 +210,20 @@ pub fn describe(params: &Value) -> (&'static str, String) {
     ("AX", with_ref(title, args))
 }
 
-pub fn record(log: &Log, params: &Value, reply: Option<&Value>, elapsed: Duration) {
+pub fn record(
+    log: &Log,
+    params: &Value,
+    reply: Option<&Value>,
+    elapsed: Duration,
+    read: Option<BrowserRead>,
+) {
     let result = match reply {
         None => "Unknown",
         Some(r) if r.get("error").is_some() || r["result"]["isError"] == true => "Failed",
         Some(r) if r["result"].is_object() => "OK",
         _ => "Unknown",
     };
-    let (kind, title) = describe(params);
+    let (kind, title) = describe(params, read);
     log.append(kind, &title, result, Some(elapsed.as_millis()));
 }
 #[cfg(test)]
@@ -186,13 +231,42 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn browser_counts_and_partial_results() {
+        let args = json!({"selector":"article img","properties":["currentSrc","alt"]});
+        for (count, matches, partial, expected) in [
+            (Some(20), 20, false, "20 image URLs"),
+            (Some(1), 1, false, "1 image URL"),
+            (Some(0), 0, false, "0 image URLs"),
+            (Some(1), 2, true, "Get image URLs · Partial row"),
+            (None, 7, false, "Get image URLs · 7 matches"),
+        ] {
+            let read = BrowserRead {
+                domain: Some("example.org".into()),
+                count,
+                matches,
+                partial,
+            };
+            assert_eq!(
+                browser_title(&args, Some(read)),
+                format!("example.org · {expected}")
+            );
+        }
+    }
+
+    #[test]
     fn native_tools_and_drag() {
         assert_eq!(
-            describe(&json!({"name":"system_info","arguments":{"fields":["os","clipboard"]}})),
+            describe(
+                &json!({"name":"system_info","arguments":{"fields":["os","clipboard"]}}),
+                None
+            ),
             ("System", "Read clipboard text".into())
         );
         assert_eq!(
-            describe(&json!({"name":"dom","arguments":{"selector":"#private"}})),
+            describe(
+                &json!({"name":"dom","arguments":{"selector":"#private"}}),
+                None
+            ),
             ("Browser", "Read page structure".into())
         );
         for (properties, title) in [
@@ -203,20 +277,30 @@ mod tests {
             (json!(["role"]), "Read element properties"),
         ] {
             assert_eq!(
-                describe(&json!({"name":"dom","arguments":{"properties":properties}})),
+                describe(
+                    &json!({"name":"dom","arguments":{"selector":"img","properties":properties}}),
+                    None
+                ),
                 ("Browser", title.into())
             );
         }
         assert_eq!(
-            describe(&json!({"name":"screenshot","arguments":{"monitor":2}})),
+            describe(
+                &json!({"name":"screenshot","arguments":{"monitor":2}}),
+                None
+            ),
             ("Capture", "Monitor 2 · Screenshot".into())
         );
         assert_eq!(
-            describe(&json!({"name":"system_info"})),
+            describe(&json!({"name":"system_info"}), None),
             ("System", "Read system info".into())
         );
         assert_eq!(
-            describe(&json!({"name":"mouse","arguments":{"action":"click","x":10,"y":20}})).0,
+            describe(
+                &json!({"name":"mouse","arguments":{"action":"click","x":10,"y":20}}),
+                None
+            )
+            .0,
             "Input"
         );
         assert_eq!(
@@ -228,12 +312,12 @@ mod tests {
     fn ax_and_private_input() {
         let args = json!({"name":"AX","arguments":{"mode":"act","actions":[{"type":"click","ref":"r12"},{"type":"type","text":"private"},{"type":"keypress","keys":["CTRL","T"]},{"type":"keypress","keys":["A"]}]}});
         assert_eq!(
-            describe(&args),
+            describe(&args, None),
             (
                 "AX",
                 "Click · r12 → Enter text → Key press · CTRL+T → Key press".into()
             )
         );
-        assert_eq!(describe(&json!({"name":"AX","arguments":{"mode":"find","query":{"role":"button","name":"Save","value":"private"}}})).1,"Find control · button · Save");
+        assert_eq!(describe(&json!({"name":"AX","arguments":{"mode":"find","query":{"role":"button","name":"Save","value":"private"}}}), None).1,"Find control · button · Save");
     }
 }

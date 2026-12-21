@@ -45,7 +45,7 @@ function readPage({selector = 'body', includeChildren = true, properties, offset
   }
 
   const rows = [];
-  let remaining = 11500;
+  let remaining = 25_000;
   let next = null;
   for (let i = offset; i < matches.length; i++) {
     if (rows.length === limit || remaining < 2) {

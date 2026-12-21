@@ -260,6 +260,12 @@ mod tests {
             &json!({"name":"dom","arguments":{"selector":"#PRIVATE","properties":["href"]}}),
             Some(&json!({"result":{"content":[{"type":"text","text":"PRIVATE"}]}})),
             Duration::from_millis(15),
+            Some(windows_skydive::dom::BrowserRead {
+                domain: Some("example.org".into()),
+                count: Some(10),
+                matches: 142,
+                partial: false,
+            }),
         );
         for i in 0..240 {
             log.append(
@@ -276,6 +282,7 @@ mod tests {
             &input,
             Some(&json!({"result":{"content":[{"type":"text","text":"Input sent"}]}})),
             Duration::ZERO,
+            None,
         );
         let params = json!({"name":"screenshot","arguments":{}});
         crate::summary::record(
@@ -283,8 +290,9 @@ mod tests {
             &params,
             Some(&json!({"result":{"isError":true,"content":"PRIVATE"}})),
             Duration::ZERO,
+            None,
         );
-        crate::summary::record(&log, &params, None, Duration::ZERO);
+        crate::summary::record(&log, &params, None, Duration::ZERO, None);
         log.flush();
         assert!(!old.exists());
         let mut f = Filter {
@@ -322,7 +330,12 @@ mod tests {
         for (i, row) in rows.iter().enumerate() {
             assert_eq!(row["ms"], 139 - i);
         }
-        for (kind, search) in [("All", "dom"), ("All", "browser"), ("Browser", "")] {
+        for (kind, search, count) in [
+            ("All", "dom", 3),
+            ("All", "browser", 3),
+            ("Browser", "", 3),
+            ("Browser", "EXAMPLE.ORG", 1),
+        ] {
             let rows = log
                 .read(Filter {
                     recent: false,
@@ -333,8 +346,8 @@ mod tests {
                     page: 0,
                 })
                 .unwrap();
-            assert_eq!(rows.len(), 3);
-            assert_eq!(rows[0]["summary"], "Get links");
+            assert_eq!(rows.len(), count);
+            assert_eq!(rows[0]["summary"], "example.org · 10 of 142 links");
             assert!(rows.iter().all(|row| row["kind"] == "Browser"));
         }
         log.clear().unwrap();
