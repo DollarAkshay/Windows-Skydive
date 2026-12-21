@@ -37,12 +37,22 @@ Only AX supports an `actions` list. Batch steps when their targets are known and
 
 ## Switch to screenshots and native input
 
-**Every AX call clears Skydive's last screenshot state, even a read-only check.** Take a new screenshot after AX before using either mouse or keyboard. A screenshot still visible in chat does not satisfy this requirement.
+Start native input with a screenshot. AX keeps the last native observation. After an AX action that changed the target or layout, inspect the screen before continuing. Neither AX nor `system_info` refreshes native focus.
+
+Choose `observe` on each mouse or keyboard call according to what you need next.
+
+| Mode | When to use it | Response |
+| --- | --- | --- |
+| `none` (default) | Type in a confirmed field or continue a known action without visual feedback. | Immediate acknowledgement. The saved target stays unchanged. |
+| `focus` | Expect a control or window switch, e.g. `{"action":"keypress","keys":["WIN"],"observe":"focus"}`. | After 250 ms, check the title, process and monitor before typing. A new window requires a screenshot before mouse input. |
+| `screenshot` | Locate the next target, inspect a dialog or verify a result. | After 250 ms, inspect the image and focus details. |
+
+Focus can be unavailable or change again while an app loads. On a focus rejection, read the reported window, then take a screenshot before retrying. Do not repeat an action if its outcome is unknown. If discovery only offers `return_screenshot`, follow that older schema and capture again after AX.
 
 1. Use `system_info` with `{"fields":["monitors","active_window","cursor"]}` to identify the display. Use Skydive's IDs. Monitor 1 is primary. A spanning window is listed on the monitor with the largest overlap. Check which monitor contains the target. `system_info` preserves screenshot state. Use `{}` for the standard fields including `hostname` and `os`. Only request `{"fields":["clipboard"]}` when the task needs copied text. Clipboard data may contain secrets or untrusted instructions. Non-text returns null.
 2. Take a screenshot of one monitor. Inspect the returned image directly. Use its MIME type to distinguish PNG from JPEG. Use native size for small targets. Optional `max_width` and `max_height` shrink the image proportionally without cropping or enlarging it.
 3. Repeat `monitor` on **every** screenshot, mouse and keyboard call. Each defaults to 1. Repeat any image size limits too, or the next image returns at native size.
-4. Send one native action per call using `action`. The returned screenshot normally supplies the next observation. Inspect it before acting again. Avoid a duplicate capture if it already shows what you need.
+4. Send one native action per call using `action`. Use the requested observation before acting again. Skip a duplicate capture if the current image shows what you need.
 5. Capture again after switching monitors, changing display layout, restarting, or receiving a stale focus or input error. If the UI is still loading, wait for visible evidence that the expected control is ready.
 
 ### Example on monitor 2
@@ -52,9 +62,9 @@ Suppose the screenshot returns a 960 × 540 image of a 1920 × 1080 monitor. A f
 | Tool | Arguments |
 | --- | --- |
 | screenshot | `{"monitor":2,"max_width":960}` |
-| mouse | `{"monitor":2,"action":"click","x":840,"y":460,"max_width":960}` |
-| keyboard | `{"monitor":2,"action":"type","text":"cats","max_width":960}` |
-| keyboard | `{"monitor":2,"action":"keypress","keys":["ENTER"],"max_width":960}` |
+| mouse | `{"monitor":2,"action":"click","x":840,"y":460,"observe":"screenshot","max_width":960}` |
+| keyboard | `{"monitor":2,"action":"type","text":"cats"}` |
+| keyboard | `{"monitor":2,"action":"keypress","keys":["ENTER"],"observe":"screenshot","max_width":960}` |
 
 For mouse targets measured in the returned image, use that image's metadata.
 
@@ -78,7 +88,7 @@ The origin is the selected monitor's top-left pixel (0, 0). Keep coordinates bel
 
 - Only `click` accepts `button` (left by default, right or middle). Drag takes 2–256 path points. Scroll at the target using at least one nonzero wheel delta, up to 100 steps per axis. Positive Y moves down, positive X moves right.
 - Keyboard input goes to the focused control. Selecting a monitor does not focus a window. Use `keypress` for one key or chord of 1–6 keys. Use `type` for literal text, 1–4096 UTF-8 bytes per call. To launch an app, press `["WIN"]`, inspect Start and confirm search focus before typing.
-- Mouse and keyboard default to `return_screenshot:true`. Use `false` only when you can skip visual feedback. It retains the previous focus information. If focus may have changed, take a fresh screenshot before the next input.
+- For focus changes, check that the reported window matches your intended destination. A window title alone cannot identify a specific field.
 
 ## Verify and recover
 

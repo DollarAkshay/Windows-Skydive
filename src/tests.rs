@@ -195,6 +195,15 @@ async fn preserves_ax_refs_and_advertises_native_gui() {
         let result = &response["result"];
         match index {
             0 => {
+                for tool in &result["tools"].as_array().unwrap()[3..5] {
+                    let props = &tool["inputSchema"]["properties"];
+                    assert_eq!(props["observe"]["default"], "none");
+                    assert_eq!(
+                        props["observe"]["enum"],
+                        json!(["none", "focus", "screenshot"])
+                    );
+                    assert!(props.get("return_screenshot").is_none());
+                }
                 assert!(
                     result["tools"][5]["description"]
                         .as_str()

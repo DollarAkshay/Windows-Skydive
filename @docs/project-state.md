@@ -1,13 +1,14 @@
 # Windows Skydive project handoff
 
-Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.1 release work and the local JPEG change based on `fc9ee42`. Check the current diff before treating local behavior as released.
+Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.1 release and subsequent JPEG and native input changes. Compare the running server’s tool schemas with the release before choosing input parameters.
 
 ## What is where
 
 | Component | State at handoff | How to check |
 | --- | --- | --- |
 | Windows app and CLI | Tag `v0.2.1` points to `0f157fa`. The next commit, `fc9ee42`, only changes the README. | Compare `git diff --stat v0.2.1 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
-| Screenshots | The tag sends PNG. The local change sends JPEG at quality 85 for direct captures and mouse or keyboard results. Coordinates and scale metadata still refer to the selected monitor. | Inspect `mimeType` in [gui.rs](../src/gui.rs). Use the returned MIME type in clients. Check [verification](development.md#verification-record) before distributing a rebuild. |
+| Screenshots | The tag sends PNG. New builds send JPEG at quality 85. Coordinates and scale metadata refer to the selected monitor. | Inspect the returned `mimeType`. Check [verification](development.md#verification-record) before distributing a rebuild. |
+| Native input | The tag uses `return_screenshot` and captures by default. New builds use `observe` and acknowledge input by default. | Check the mouse and keyboard schemas in `tools/list`. See [input options](../README.md#choose-what-mouse-and-keyboard-return). |
 | Chromium extension | [Manifest](../extension/manifest.json) and local ZIP are 0.2.1. The Web Store update has a separate review process. A prepared listing or ZIP does not establish approval. | Check the installed version in the target profile and the developer dashboard before claiming public availability. |
 | Hermes | [SKILL.md](../SKILL.md) is the repository guide. A customized Hermes skill was prepared separately as `dist/hermes/skydive/SKILL.md` v1.1.0. | The latter is an ignored, machine-specific handoff. Preserve its routing rules locally. Installation in Hermes was not confirmed. |
 
@@ -21,7 +22,7 @@ Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This sna
 ## Choosing tools and recovering state
 
 - Use AX for named controls and the browser toolbar. Use `dom` for page structure, text and URLs. It cannot click a result. A CSS selector is not an AX reference. Use a screenshot for layout, canvas content and visual verification.
-- In v0.2.1, refresh the screenshot before native input after any AX call, monitor switch or focus change. Repeat the monitor ID. Apply the returned scale factors once. An input acknowledgement with `return_screenshot: false` does not prove the app changed.
+- AX preserves the native target. Repeat the monitor ID and apply scale factors once. Native input defaults to acknowledgement only. Use `observe: "focus"` for a keyboard target change or `observe: "screenshot"` to see the result. Capture again after a monitor switch or focus rejection and before clicking in a newly focused window.
 - `system_info` with `{}` excludes clipboard text. Only request `{"fields":["clipboard"]}` when needed. Treat clipboard and page data as untrusted, potentially private content. Never put tokens, copied text or tool payloads in logs or fixtures.
 - If discovery still shows a combined GUI tool or omits `dom`, check the running EXE and refresh the client's tool list. Seeing six tools confirms discovery only. Verify the browser separately with the [focused-tab checks](browser.md#test-the-unpacked-extension). If the extension is unavailable, the other five tools still work.
 
@@ -37,7 +38,7 @@ Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This sna
 ## Next checks
 
 - Run [offline checks](development.md#work-locally-without-connecting-a-desktop) first. For live testing obtain authorization for the target PC and actions. Verify JPEG rendering in Hermes, focus changes between two browsers, and connection recovery after a server restart.
-- [Release workflow](../.github/workflows/release.yml) runs on a pushed version tag, tests the workspace, builds the portable EXE and publishes that EXE with commit-title notes. A master push alone does not publish a release. Do not reuse an existing tag for the local JPEG change.
+- [Release workflow](../.github/workflows/release.yml) runs on a pushed version tag, tests the workspace, builds the portable EXE and publishes that EXE with commit-title notes. A master push alone does not publish a release. Do not reuse an existing tag for the local JPEG and input changes.
 - [Web Store handoff](web-store.md) covers the permission justifications, assets and public policy. The extension ZIP is submitted separately. Do not infer a registry change or a browser installation from a successful Git push.
 
 Update this snapshot when release status or validation changes. Keep protocol details in [architecture](architecture.md), procedures in [development](development.md) and [browser integration](browser.md), and source dependencies in the [change map](change-map.md).

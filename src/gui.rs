@@ -103,9 +103,9 @@ pub fn tools() -> [Value; 4] {
         "monitor":{"type":"integer","minimum":1,"default":1,"description":"1 is primary. Use system_info for display IDs."},
         "max_width":size,"max_height":size
     });
-    let screenshot = json!({"name":"screenshot","description":"Capture one monitor as PNG. Default native size. Returns native and image dimensions plus scale_x and scale_y for mouse coordinates.",
+    let screenshot = json!({"name":"screenshot","description":"Capture one monitor as JPEG at quality 85. Default native size. Returns native and image dimensions plus scale_x and scale_y for mouse coordinates.",
         "inputSchema":{"type":"object","properties":props,"additionalProperties":false}});
-    props["return_screenshot"] = json!({"type":"boolean","default":true,"description":"Return a screenshot after input. False skips capture and returns text only."});
+    props["observe"] = json!({"type":"string","enum":["none","focus","screenshot"],"default":"none","description":"none acknowledges input immediately and keeps the previous target. Use focus when switching windows or controls (e.g. WIN or Alt+Tab), or screenshot to see the result and target new coordinates. Both wait 250 ms and return the active window title, process and monitor. Check the target before continuing."});
 
     let mut mouse = props.clone();
     let pixel = json!({"type":"integer","minimum":0});
@@ -126,7 +126,7 @@ pub fn tools() -> [Value; 4] {
         screenshot,
         json!({"name":"mouse","description":"Take a screenshot of the same monitor first. Use native pixels from its top left. Multiply resized image coordinates by scale_x and scale_y and round. Click, double_click, move and scroll require x,y. Scroll needs nonzero scroll_x or scroll_y. Drag uses path instead of x,y.",
         "inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":mouse}}),
-        json!({"name":"keyboard","description":"Take a screenshot of the same monitor first. Send one shortcut with keypress and keys, or type with text. Uses the focused control. Refresh screenshot after focus changes.",
+        json!({"name":"keyboard","description":"Start with a screenshot of the same monitor. Send one shortcut with keypress and keys, or type with text. Uses the focused control. Use observe=focus for expected focus changes. Take a fresh screenshot after a mismatch.",
         "inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":props}}),
     ]
 }
@@ -160,13 +160,23 @@ fn fields(args: &Value) -> Result<Vec<&str>> {
     Ok(selected)
 }
 
+#[derive(Deserialize, Default, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Observe {
+    #[default]
+    None,
+    Focus,
+    Screenshot,
+}
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct Options {
     monitor: Option<std::num::NonZeroUsize>,
     max_width: Option<std::num::NonZeroU32>,
     max_height: Option<std::num::NonZeroU32>,
-    return_screenshot: Option<bool>,
+    #[serde(default)]
+    observe: Observe,
 }
 
 impl Options {
@@ -187,17 +197,17 @@ impl Options {
 fn parse(name: &str, mut args: Value) -> Result<(Options, Action)> {
     let map = args.as_object_mut().context("Expected an object")?;
     let mut limits = json!({});
-    for key in ["max_width", "max_height", "monitor", "return_screenshot"] {
+    for key in ["max_width", "max_height", "monitor", "observe"] {
         if let Some(v) = map.remove(key) {
             ensure!(
-                !v.is_null() && !(name == "screenshot" && key == "return_screenshot"),
+                !v.is_null() && !(name == "screenshot" && key == "observe"),
                 "Invalid {key}"
             );
             limits[key] = v;
         }
     }
     let opts = serde_json::from_value(limits).context(
-        "Use positive integer dimensions and monitor ID, and a boolean return_screenshot",
+        "Use positive dimensions and monitor ID. Set observe to none, focus or screenshot",
     )?;
     if name == "screenshot" {
         ensure!(
@@ -228,15 +238,35 @@ fn parse(name: &str, mut args: Value) -> Result<(Options, Action)> {
 pub struct Frame {
     monitor: Monitor,
     focus: (usize, usize),
+    has_window_image: bool,
 }
 
-fn image(pixels: &[u8], width: i32, height: i32) -> Result<String> {
+impl Frame {
+    fn check_target(&self, display: &Monitor, tool: &str) -> Result<()> {
+        ensure!(&self.monitor == display, "Display changed");
+        ensure!(
+            tool != "mouse" || self.has_window_image,
+            "No screenshot of the current window"
+        );
+        Ok(())
+    }
+
+    fn update_focus(&mut self, focus: (usize, usize)) {
+        // A focus report can authorize typing, but provides no coordinates for a new window.
+        self.has_window_image &= self.focus.0 == focus.0;
+        self.focus = focus;
+    }
+}
+
+fn jpeg_block(pixels: &[u8], width: i32, height: i32) -> Result<Value> {
     let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, width as u32, height as u32);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_compression(png::Compression::Fast);
-    encoder.write_header()?.write_image_data(pixels)?;
-    Ok(BASE64_STANDARD.encode(bytes))
+    jpeg_encoder::Encoder::new(&mut bytes, 85).encode(
+        pixels,
+        width.try_into()?,
+        height.try_into()?,
+        jpeg_encoder::ColorType::Bgra,
+    )?;
+    Ok(json!({"type":"image","mimeType":"image/jpeg","data":BASE64_STANDARD.encode(bytes)}))
 }
 
 fn text(message: String) -> Value {
@@ -252,30 +282,56 @@ fn execute(
     let (opts, action) = parse(name, args)?;
     let _dpi = windows::Dpi::enter()?;
     let id = opts.monitor.map_or(1, |v| v.get());
-    let display = windows::monitors()?
-        .into_iter()
+    let monitors = windows::monitors()?;
+    let display = monitors
+        .iter()
         .find(|m| m.id == id)
         .context("Unknown monitor. Call system_info first")?;
     if !matches!(action, Action::Screenshot {}) {
-        let Some(old) = previous.filter(|f| f.monitor == display) else {
-            bail!("Take a screenshot of this monitor before input")
+        let sent = previous
+            .context("No previous screenshot")
+            .and_then(|frame| {
+                frame.check_target(display, name)?;
+                windows::input(action, &frame, cancel)?;
+                Ok(frame)
+            });
+        let mut old = match sent {
+            Ok(frame) => frame,
+            Err(e) => {
+                let info = json!({
+                    "error":format!("{e}. Check a fresh screenshot before retrying."),
+                    "focus":windows::focus_info(windows::focus(), &monitors)
+                });
+                return Ok((
+                    json!({"isError":true,"content":[text(info.to_string())],"structuredContent":info}),
+                    None,
+                ));
+            }
         };
-        windows::input(action, &old, cancel)?;
-        // Preserve the last observed target. A focus change still requires a fresh
-        // screenshot before typing. Never silently follow focus into a new window.
-        if !opts.return_screenshot.unwrap_or(true) {
-            let message = format!("Monitor {id}: input sent. No screenshot requested.");
-            return Ok((json!({"content":[text(message)]}), Some(old)));
+        if opts.observe == Observe::None {
+            return Ok((
+                json!({"content":[text(format!("Monitor {id}: input sent."))]}),
+                Some(old),
+            ));
         }
-
-        std::thread::sleep(std::time::Duration::from_millis(150));
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        if opts.observe == Observe::Focus {
+            old.update_focus(windows::focus());
+            let info = json!({"input_sent":true,"focus":windows::focus_info(old.focus, &monitors)});
+            return Ok((
+                json!({"content":[text(info.to_string())],"structuredContent":info}),
+                Some(old),
+            ));
+        }
     }
-    let (w, h) = opts.size(&display);
-    let (frame, pixels) = windows::capture(&display, w, h)?;
+    let (w, h) = opts.size(display);
+    let (frame, pixels) = windows::capture(display, w, h)?;
     let metadata = json!({"monitor":id,"native_width":display.width,"native_height":display.height,
+        "focus":windows::focus_info(frame.focus, &monitors),
         "image_width":w,"image_height":h,"scale_x":display.width as f64 / w as f64,"scale_y":display.height as f64 / h as f64});
-    let mut result = json!({"content":[text(metadata.to_string()),{"type":"image","mimeType":"image/png"}],"structuredContent":metadata});
-    result["content"][1]["data"] = Value::String(image(&pixels, w, h)?);
+    let mut result =
+        json!({"content":[text(metadata.to_string()),null],"structuredContent":metadata});
+    result["content"][1] = jpeg_block(&pixels, w, h)?;
     Ok((result, Some(frame)))
 }
 
@@ -354,18 +410,71 @@ mod tests {
 
     #[test]
     fn flat_input() {
-        let (_, a) = parse("mouse", json!({"action":"click","x":500,"y":220})).unwrap();
+        let (default, a) = parse("mouse", json!({"action":"click","x":500,"y":220})).unwrap();
+        assert_eq!(default.observe, Observe::None);
         assert!(matches!(a, Action::Click { x: 500, y: 220, .. }));
         let (opts, _) = parse(
             "keyboard",
-            json!({"action":"keypress","keys":["CTRL","L"],"return_screenshot":false}),
+            json!({"action":"keypress","keys":["CTRL","L"],"observe":"focus"}),
         )
         .unwrap();
-        assert_eq!(opts.return_screenshot, Some(false));
+        assert_eq!(opts.observe, Observe::Focus);
+        assert_eq!(
+            parse(
+                "mouse",
+                json!({"action":"move","x":1,"y":2,"observe":"screenshot"})
+            )
+            .unwrap()
+            .0
+            .observe,
+            Observe::Screenshot
+        );
+        assert!(parse("screenshot", json!({"observe":"focus"})).is_err());
+        assert!(
+            parse(
+                "keyboard",
+                json!({"action":"type","text":"x","observe":"other"})
+            )
+            .is_err()
+        );
+        assert!(
+            parse(
+                "keyboard",
+                json!({"action":"type","text":"x","return_screenshot":true})
+            )
+            .is_err()
+        );
         assert!(parse("keyboard", json!({"action":"click","x":1,"y":2})).is_err());
         assert!(parse("mouse", json!({"action":"type","text":"abc"})).is_err());
         assert!(parse("screenshot", json!({"max_width":0})).is_err());
         assert!(parse("screenshot", json!({"monitor":"all"})).is_err());
+    }
+
+    #[test]
+    fn focus_only_preserves_mouse_coordinates_only_in_the_same_window() {
+        let mut monitor = Monitor {
+            id: 1,
+            left: 0,
+            top: 0,
+            width: 1920,
+            height: 1080,
+            device: "mock".into(),
+        };
+        let mut frame = Frame {
+            monitor: monitor.clone(),
+            focus: (1, 2),
+            has_window_image: true,
+        };
+        frame.update_focus((1, 3));
+        assert!(frame.check_target(&monitor, "mouse").is_ok());
+        frame.update_focus((4, 5));
+        assert_eq!(frame.focus, (4, 5));
+        assert!(frame.check_target(&monitor, "keyboard").is_ok());
+        assert!(frame.check_target(&monitor, "mouse").is_err());
+        frame.update_focus((4, 6));
+        assert!(frame.check_target(&monitor, "mouse").is_err());
+        monitor.width = 1280;
+        assert!(frame.check_target(&monitor, "keyboard").is_err());
     }
 
     #[test]
@@ -401,7 +510,7 @@ mod tests {
 
     // Fitting a box changes only the encoded dimensions. Mouse points stay native.
     #[test]
-    fn bounded_png() {
+    fn bounded_jpeg() {
         let m = Monitor {
             id: 1,
             left: 0,
@@ -418,10 +527,17 @@ mod tests {
         ] {
             assert_eq!(parse("screenshot", args).unwrap().0.size(&m), expected);
         }
-        let b = BASE64_STANDARD
-            .decode(image(&vec![255; 1920 * 1080 * 4], 1920, 1080).unwrap())
+        // A red Windows bitmap with an unused fourth byte.
+        let block = jpeg_block(&[0, 0, 255, 0].repeat(1920 * 1080), 1920, 1080).unwrap();
+        assert_eq!(block["mimeType"], "image/jpeg");
+        let bytes = BASE64_STANDARD
+            .decode(block["data"].as_str().unwrap())
             .unwrap();
-        assert_eq!(&b[16..24], &[0, 0, 7, 128, 0, 0, 4, 56]);
+        let mut decoder = jpeg_decoder::Decoder::new(bytes.as_slice());
+        let rgb = decoder.decode().unwrap();
+        let info = decoder.info().unwrap();
+        assert_eq!((info.width, info.height), (1920, 1080));
+        assert!(rgb[0] > 250 && rgb[1] < 5 && rgb[2] < 5);
         assert_eq!(m.desktop(1920, 1080).unwrap(), (1920, 1080));
     }
 }

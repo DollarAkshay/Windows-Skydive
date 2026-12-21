@@ -23,12 +23,12 @@ For a browser change, trace [worker.js](../extension/worker.js), [read.js](../ex
 
 **Input.** HCU provides AX. [Native GUI](../src/gui.rs) owns four native schemas and [Windows calls](../src/gui/windows.rs).
 
-**Output.** AX returns text. system_info returns requested metadata. Keep clipboard opt-in in [fields](../src/gui.rs) and log only the action in [summary.rs](../desktop/src/summary.rs). Test with synthetic UTF-16. Native tools return a PNG with scale factors or a text acknowledgement when input skips capture via `return_screenshot: false`.
+**Output.** AX returns text. system_info returns requested metadata. Keep clipboard opt-in in [fields](../src/gui.rs) and log only the action in [summary.rs](../desktop/src/summary.rs). Test with synthetic UTF-16. Mouse and keyboard accept `observe`. The default `none` preserves the target. Use `focus` to update keyboard focus or `screenshot` for focus and a JPEG at quality 85 with scale factors. Keep both tool schemas, [agent guidance](../SKILL.md) and the [tool table](../README.md#mcp-tools) in sync. AX preserves the last native observation.
 
 Keep the HTTP allowlist, native GUI and [dom schema](../src/dom.rs) in sync. Only AX needs HCU. Check [the extension reader](../extension/read.js) against [the synthetic page](../tests/dom.html). The Web Store link and automatic per-user host registration live in [chrome.rs](../desktop/src/chrome.rs). Keep the popup and [worker](../extension/worker.js) in sync with native host status messages. Follow [browser release steps](browser.md) when changing the Web Store build.
 - **Updating HCU** requires a matched set of runtime files. Record the upstream version or commit used for the live check. Compare the actual `tools/list` schemas before changing example arguments. The bridge does not pin an HCU version in Cargo.
 Native GUI points are monitor-local pixels. Add the signed Windows origin exactly once.
-Test negative origins, bounds, PNG dimensions and discovery in Rust. Live monitor checks need permission.
+Test negative origins, bounds, JPEG dimensions and color channels and discovery in Rust. Live monitor checks need permission.
 
 ## Tray and window
 

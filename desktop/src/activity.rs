@@ -248,7 +248,7 @@ mod tests {
             );
         }
         // An input without a screenshot still produces one Input row. Its text stays private.
-        let input = json!({"name":"keyboard","arguments":{"monitor":2,"return_screenshot":false,"action":"type","text":"PRIVATE"}});
+        let input = json!({"name":"keyboard","arguments":{"monitor":2,"observe":"none","action":"type","text":"PRIVATE"}});
         crate::summary::record(
             &log,
             &input,

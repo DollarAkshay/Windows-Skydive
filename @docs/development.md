@@ -14,11 +14,13 @@ cargo build --locked --workspace --release
 
 These commands do not start HCU or bind the MCP port. Cargo may fetch dependencies. The static frontend uses plain JavaScript. Rebuild after changing HTML, CSS or JS. The build produces `target\release\windows-skydive.exe` and `target\release\windows-skydive-gui.exe`.
 
-[The tests](../src/tests.rs) use an in-memory HTTP router and a simulated stdio peer. They check access rejection, initialization, the two-tool restriction, response IDs, AX reference forwarding and image payload forwarding. The image fixture checks transport only. The tests do not exercise real windows, screen capture, WebView2, Tailscale or Hermes.
+[The tests](../src/tests.rs) use an in-memory HTTP router and a simulated stdio peer. They check access rejection, initialization, six-tool discovery, response IDs and AX reference forwarding. The native GUI tests encode and decode synthetic pixels. The tests do not exercise real windows, screen capture, WebView2, Tailscale or Hermes.
 
 For a bridge change, add a failing request and expected response to the in-memory tests first. For a UI change, check the action strings in [app.js](../ui/app.js) against [control](../desktop/src/main.rs). A successful build alone does not verify the tray controls.
 
 ## Verification record
+
+**Native input and JPEG screenshots, based on `894edd3`.** Formatting, all 33 offline workspace tests and both release builds passed. Mock discovery checks the three observation modes and the default. Synthetic frames check keyboard and mouse eligibility after focus and monitor changes. The `bounded_jpeg` test decodes a synthetic red 1920 × 1080 image and checks its MIME type, dimensions and color channels. Live focus timing, input delivery, desktop capture and Hermes integration remain unverified.
 
 **v0.2.1 release preparation.** The portable build reported 0.2.1. The SHA-256 check and isolated extraction, reuse and recovery checks passed against the four bundled files. Both native relay protocols passed with simulated endpoints. The local versioned ZIP matched the extension source at packaging time. No live Chrome to Hermes round trip or public store approval was established by these checks. See the [project handoff](project-state.md) before comparing a local build to the tag.
 
@@ -45,7 +47,7 @@ Keep this section as the latest verified snapshot. When replacing it, identify t
 Run one test by name when investigating a change. The root library holds the tests.
 
 ```powershell
-cargo test --locked --lib preserves_ax_refs_and_png_on_one_stdio_connection
+cargo test --locked --lib bounded_jpeg
 ```
 
 | Test in [src/tests.rs](../src/tests.rs) | Evidence | Remaining gap |
@@ -55,7 +57,7 @@ cargo test --locked --lib preserves_ax_refs_and_png_on_one_stdio_connection
 | `local_network_requires_the_exact_loopback_host` | Local mode selects loopback and the in-memory router rejects a Tailscale Host. | Live local HTTP and client connection. |
 | `rejects_invalid_credentials_hosts_and_origins_before_dispatch` | Invalid headers fail before the mock channel receives work. | Live Tailscale binding and tailnet permissions. |
 | `mcp_handshake_and_restricted_tools` | HTTP initialization, notification acknowledgement and refusal of a PowerShell call. | Real Hermes negotiation and client reconnects. |
-| Native GUI tests | Synthetic PNG, monitor bounds, request parsing and AX discovery | Live capture, focus changes and input delivery |
+| Native GUI tests | Synthetic JPEG, monitor bounds, request parsing and AX discovery | Live capture, focus changes and input delivery |
 | `rejects_mismatched_response_ids` | An unexpected child response ID fails the exchange. | Child termination and port reuse after failure. |
 
 For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the duplex stream when the child reply matters. Specify the expected message sequence, assert the returned value and check whether disallowed input reached the peer. [Protocol behavior](architecture.md#protocol-behavior) distinguishes an HTTP rejection from a JSON-RPC error.
@@ -66,7 +68,7 @@ For a new protocol case, use `request` and `test_app` for HTTP behavior. Use the
 2. Confirm Settings shows the selected adapter or loopback URL. In Hermes, check that tool discovery returns AX, system_info, screenshot, mouse, keyboard and dom. If the old GUI-Owl tools appear, check which executable owns port 8766 and reconnect the client.
 3. Ask for AX with `{"mode":"apps"}`. Observe a disposable window using its returned reference. Do not reuse a reference from another run.
 4. With authorization, list monitors and request each individually. Verify image dimensions and selected monitor before trying a disposable target.
-5. If input testing is authorized, use a blank unsaved editor. Type a short test string once and verify what appeared. Stop if the foreground window changes.
+5. If input testing is authorized, focus a blank disposable editor and take a screenshot. Call AX with `{"mode":"apps"}`, then type a short test string once with no `observe` parameter. Expect an acknowledgement without an image. Send `HOME` with `observe: "focus"` and check the reported window. Send `END` with `observe: "screenshot"` and verify the JPEG shows the typed text. Stop if the foreground window changes unexpectedly.
 6. Press Escape and verify that the endpoint stops accepting requests. Restart and confirm fresh discovery. Verify that closing the window leaves the tray app running and Quit exits it.
 
 ## Troubleshooting

@@ -479,7 +479,6 @@ pub async fn serve_desktop(
             } else {
                 let mut q = q.clone();
                 if q["method"] == "tools/call" {
-                    frame = None;
                     // Only native GUI may supply screenshots. AX stays text-only.
                     let observe = &q["params"]["arguments"]["observe"];
                     if observe == "full" || observe == "screenshot" {

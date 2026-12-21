@@ -64,7 +64,7 @@ pub(super) fn monitors() -> Result<Vec<Monitor>> {
     Ok(list)
 }
 
-fn focus() -> (usize, usize) {
+pub(super) fn focus() -> (usize, usize) {
     let mut info = GUITHREADINFO {
         cbSize: size_of::<GUITHREADINFO>() as u32,
         ..Default::default()
@@ -73,6 +73,35 @@ fn focus() -> (usize, usize) {
         return (0, 0);
     }
     (info.hwndActive as usize, info.hwndFocus as usize)
+}
+
+pub(super) fn focus_info(target: (usize, usize), displays: &[Monitor]) -> Value {
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    let hwnd = target.0 as HWND;
+    let mut rect = RECT::default();
+    if hwnd.is_null() || unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return Value::Null;
+    }
+    let mut title = [0u16; 1024];
+    let n = unsafe { GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32) };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    let mut process = None;
+    if !handle.is_null() {
+        let mut path = [0u16; 1024];
+        let mut len = path.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &mut len) };
+        unsafe { CloseHandle(handle) };
+        if ok != 0 {
+            let path = String::from_utf16_lossy(&path[..len as usize]);
+            process = path.rsplit('\\').next().map(str::to_owned);
+        }
+    }
+    json!({"title":String::from_utf16_lossy(&title[..n as usize]),"process":process,
+           "monitor":largest_overlap(displays, rect)})
 }
 
 pub(super) fn capture(m: &Monitor, width: i32, height: i32) -> Result<(Frame, Vec<u8>)> {
@@ -111,7 +140,7 @@ pub(super) fn capture(m: &Monitor, width: i32, height: i32) -> Result<(Frame, Ve
                     SRCCOPY | CAPTUREBLT,
                 ) != 0
             } else {
-                // Downsample at capture time so PNG encoding only processes the requested size.
+                // Downsample at capture time so JPEG encoding only processes the requested size.
                 SetStretchBltMode(dc, HALFTONE) != 0
                     && SetBrushOrgEx(dc, 0, 0, null_mut()) != 0
                     && StretchBlt(
@@ -144,10 +173,6 @@ pub(super) fn capture(m: &Monitor, width: i32, height: i32) -> Result<(Frame, Ve
         ReleaseDC(null_mut(), screen);
         ensure!(read, "Windows screen capture failed");
     }
-    for p in pixels.chunks_exact_mut(4) {
-        p.swap(0, 2);
-        p[3] = 255;
-    }
     ensure!(
         monitors()?.contains(m),
         "Display layout changed during capture"
@@ -155,6 +180,7 @@ pub(super) fn capture(m: &Monitor, width: i32, height: i32) -> Result<(Frame, Ve
     Ok((
         Frame {
             monitor: m.clone(),
+            has_window_image: true,
             focus: if before == focus() { before } else { (0, 0) },
         },
         pixels,

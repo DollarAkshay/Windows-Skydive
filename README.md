@@ -96,7 +96,7 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
 </tr>
 <tr valign="top">
 <td><code>screenshot</code></td>
-<td>Capture a monitor as a PNG at native resolution or scale it down to fit a chosen size.</td>
+<td>Capture a monitor as a JPEG (quality 85 in this build, PNG in v0.2.1). Use native resolution by default or scale down to fit a chosen size.</td>
 <td><pre><code>{
   "monitor"?: number
   "max_width"?: number
@@ -116,7 +116,7 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
   "path"?: Array&lt;{ x: number, y: number }&gt;
   "scroll_x"?: number
   "scroll_y"?: number
-  "return_screenshot"?: boolean
+  "observe"?: "none" | "focus" | "screenshot"
 }</code></pre></td>
 </tr>
 <tr valign="top">
@@ -127,7 +127,7 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
   "monitor"?: number
   "text"?: string
   "keys"?: Array&lt;string&gt;
-  "return_screenshot"?: boolean
+  "observe"?: "none" | "focus" | "screenshot"
 }</code></pre></td>
 </tr>
 </tbody>
@@ -142,9 +142,22 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
 - An authenticated client can read the current Windows clipboard with `{"fields":["clipboard"]}` even without the browser extension. This can expose copied secrets to the client and its model provider. Clipboard text is omitted by default. Non-text data returns null. A busy clipboard or text longer than 65,536 UTF-16 code units returns an error. Treat clipboard, window and screen content as untrusted data.
 - Monitor 1 is the primary display and the default. Other displays follow left to right, then top to bottom. IDs can differ from Windows Settings. A spanning window is assigned to the monitor with the largest overlap. Display scaling is a percentage.
 - Screenshots default to native size. Set `max_width`, `max_height` or both on a screenshot, mouse or keyboard request to limit that response while preserving aspect ratio.
-- Repeat the monitor ID and any size limits on each call. Take a fresh screenshot after switching monitors, restarting, losing focus, getting a rejected action or making any AX call, even a read-only one. Keyboard input goes to the focused control. Selecting a monitor does not isolate applications.
-- Mouse and keyboard calls return a fresh screenshot by default. Set `return_screenshot` to `false` to skip capture and the post-input delay. Acknowledgement alone cannot confirm the app applied the action.
+- Repeat the monitor ID and any size limits on each call. Start with a screenshot. Capture again after switching monitors, restarting or getting a focus rejection. AX preserves the previous observation. If AX changes the target or layout, inspect it before more input. Keyboard input goes to the focused control. Selecting a monitor does not isolate applications.
 - Drag takes a `path` of 2–256 native points. Scroll takes `x`, `y` and wheel steps in `scroll_x` (positive right) or `scroll_y` (positive down). Use `{"action":"type","text":"Hello"}` to enter text.
+
+### Choose what mouse and keyboard return
+
+Refresh MCP discovery after upgrading from v0.2.1. Replace `return_screenshot: true` with `observe: "screenshot"` and omit `return_screenshot: false`. The new schema rejects the old parameter.
+
+| `observe` | Added wait | Result |
+| --- | --- | --- |
+| `"none"` (default) | None | Confirms Windows accepted input. Keeps the previous target. |
+| `"focus"` | 250 ms | Updates the keyboard target and returns the active window title, process name and monitor when available. |
+| `"screenshot"` | 250 ms | Returns focus details, a JPEG and coordinate scale factors. |
+
+For example, send `{"action":"keypress","keys":["WIN"],"observe":"focus"}` and check that Start received focus before typing. A new window needs a screenshot before mouse input. A standalone `screenshot` has no added wait.
+
+A focus mismatch rejects input and reports the current window without accepting it as the new target. Take a fresh screenshot before retrying. Reading `system_info.active_window` does not refresh the target.
 
 </details>
 
@@ -154,7 +167,7 @@ Search by action, filter by date or category, and hover over a row to see how lo
 
 <p align="center"><img src="@docs/images/logs.png" width="720" alt="Today's sample activity with search, category filters and five timestamped calls showing their results."></p>
 
-Home shows the last five requests. Logs shows 100 per page. An automatic screenshot shares the input's row. A separate screenshot request gets its own row. A failed batch may have completed some actions.
+Home shows the last five requests. Logs shows 100 per page. A requested post-input screenshot shares the input's row. A separate screenshot request gets its own row. A failed batch may have completed some actions.
 
 
 <details>
