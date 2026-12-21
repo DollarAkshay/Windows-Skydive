@@ -1,23 +1,25 @@
 const states = {
-  connected: ['Connected', 'Active tab'],
-  restricted: ['Restricted', 'Open a regular web page where Skydive has site access.'],
-  idle: ['Waiting', 'Focus this browser to connect.'],
+  connected: ['Connected', ''],
   connecting: ['Checking', 'Checking the Skydive connection…'],
   offline: ['Offline', 'Open Windows Skydive and click Start server.'],
-  busy: ['Busy', 'Another browser is connected. Retrying…'],
-  setup: ['Setup required', 'Open Skydive Settings and click Set up extension.'],
-  unavailable: ['Unavailable', 'Check that you have the latest Skydive EXE and run Set up extension again.']
+  busy: ['Busy', 'Server busy. Retrying…'],
+  setup: ['Setup required', 'Open Windows Skydive, then reopen this popup.'],
+  unavailable: ['Unavailable', 'Restart the latest Windows Skydive app, then reopen this popup.']
 };
 
-function render({status, domain, last}) {
-  const state = status === 'connected' && !domain ? 'restricted' : status;
-  const [label, message] = states[state];
+function render({status, domain, focused, last}) {
+  const [label, message] = states[status];
   const badge = document.getElementById('status');
   badge.textContent = label;
-  badge.className = state;
-  document.getElementById('message').textContent = message;
+  badge.className = status;
+  const detail = document.getElementById('message');
+  detail.hidden = !message;
+  detail.textContent = message;
+  const focus = document.getElementById('focus');
+  focus.textContent = !domain ? 'Restricted' : focused ? 'Focused' : 'Unfocused';
+  focus.className = domain && focused ? 'focused' : '';
   const site = document.getElementById('domain');
-  site.textContent = site.title = state === 'connected' ? domain : '';
+  site.textContent = site.title = domain || 'Active tab';
   const line = document.getElementById('last');
   line.textContent = line.title = last ? last.domain + ' · ' + last.action : 'No requests yet';
   const seconds = last ? Math.max(0, Math.floor((Date.now() - last.at) / 1000)) : 0;
