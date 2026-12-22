@@ -96,7 +96,7 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
 </tr>
 <tr valign="top">
 <td><code>screenshot</code></td>
-<td>Capture a monitor as a JPEG (quality 85 in v0.2.2, PNG in v0.2.1). Use native resolution by default or scale down to fit a chosen size.</td>
+<td>Capture a monitor as a JPEG at quality 85. Use native resolution by default or scale down to fit a chosen size.</td>
 <td><pre><code>{
   "monitor"?: number
   "max_width"?: number
@@ -151,7 +151,7 @@ Skydive exposes six tools. The input types below use TypeScript shorthand. A `?`
 
 ### Choose what mouse and keyboard return
 
-After upgrading from v0.2.1, refresh MCP discovery and update the client's [Skydive skill](SKILL.md). Remove `return_screenshot` from mouse and keyboard calls. To keep the old default of receiving an image after every action, explicitly request `"observe":"screenshot"`. The image size limits apply only when requesting a screenshot.
+Use `observe` to choose what mouse and keyboard calls return. Image size limits apply only when requesting a screenshot.
 
 | `observe` | Added wait | Result |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ Search by action or category, filter by date or category, and hover over a row t
 
 <p align="center"><img src="@docs/images/logs.png" width="720" alt="Today's sample activity with search, category filters and five timestamped calls showing their results."></p>
 
-Select **Browser** or search for `dom` to see browser reads, including older DOM and “Read browser page” entries. With extension 0.2.2 and a desktop build supporting browser details, successful reads show the hostname and action, for example `example.org · 10 of 142 links`. Counts refer to rows returned in this call and total matches, including duplicates. Older extensions can report total matches without a hostname. Browser logs omit selectors, full URLs and page contents.
+Select **Browser** or search for `dom` to see browser reads. Successful reads show the hostname and action, for example `example.org · 10 of 142 links`. Counts refer to rows returned in this call and total matches, including duplicates. Browser logs omit selectors, full URLs and page contents.
 
 Home shows the last five requests. Logs shows 100 per page. A requested post-input screenshot shares the input's row. A separate screenshot request gets its own row. A failed batch may have completed some actions.
 
@@ -238,9 +238,9 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 
 1. Launch Windows Skydive. It registers the browser connection for your Windows account without administrator approval. Launch the app again if you move the EXE.
 2. In **Settings → Chromium browser extension**, select **Install browser extension**. This opens the [Chrome Web Store](https://chromewebstore.google.com/detail/dkgpkfclcdcjdpodmhkdmkdjfkjomkmd) in your default browser. Install the extension in the profile you want to use.
-3. Start the server. With extension 0.2, your authenticated agent can read the focused HTTP or HTTPS tab on sites where you grant access. Clicking the icon shows connection status and the last successful read. **No click is required to read a permitted page.** Switching tabs changes which page the agent can read. Disable the extension to stop DOM reads or stop Skydive to end desktop access.
+3. Start the server. Your authenticated agent can read the focused HTTP or HTTPS tab on sites where you grant access. Clicking the icon shows connection status and the last successful read. **No click is required to read a permitted page.** Switching tabs changes which page the agent can read. Disable the extension to stop DOM reads or stop Skydive to end desktop access.
 
-Only permit sites you trust your agent to read. Text and URLs may contain private information. Version 0.1 still requires clicking the extension to share each tab. See [local testing and release steps](@docs/browser.md).
+Only permit sites you trust your agent to read. Text and URLs may contain private information. See [local testing and release steps](@docs/browser.md).
 
 <details>
 <summary>Install the extension manually while a Chrome Web Store update is under review</summary>
