@@ -24,11 +24,11 @@
   <a href="#build-on-windows-x64">Build</a>
 </p>
 
-Run Skydive on the PC you want to control. Connect an agent like Hermes on the same PC, over a LAN or through a VPN, then ask it to open a folder, fill out a form or draw in Paint. You can follow along on the desktop and press **Esc** to stop the server.
+Windows Skydive is an open-source MCP server that lets your AI agent control a Windows PC. Ask it to navigate your browser, edit a video in After Effects or simply draw in Paint. Watch it work right on your desktop.
 
-The portable app runs in the Windows system tray. Your MCP client runs the agent, so the controlled PC needs **no local model or GPU inference runtime**.
+Your agent can interact directly with buttons, menus and text fields without waiting for a screenshot at every step. Built-in safety guards block mouse and keyboard input if the active window changes unexpectedly. Press **Esc** to stop the server at any time.
 
-The optional [Windows Skydive browser extension](#optional-chromium-tab-sharing) lets your agent read text, links and image URLs directly from the focused tab. All five desktop tools work without it.
+The optional [Windows Skydive browser extension](#optional-chromium-tab-sharing) lets your agent query the focused tab’s DOM to read page structure, text, links and image URLs. Ask it to turn a page of search results into a comparison table with links to each source.
 
 ## Desktop indicators
 
@@ -241,6 +241,19 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 3. Start the server. With extension 0.2, your authenticated agent can read the focused HTTP or HTTPS tab on sites where you grant access. Clicking the icon shows connection status and the last successful read. **No click is required to read a permitted page.** Switching tabs changes which page the agent can read. Disable the extension to stop DOM reads or stop Skydive to end desktop access.
 
 Only permit sites you trust your agent to read. Text and URLs may contain private information. Version 0.1 still requires clicking the extension to share each tab. See [local testing and release steps](@docs/browser.md).
+
+<details>
+<summary>Install the extension manually while a Chrome Web Store update is under review</summary>
+
+1. Open the [latest GitHub release](https://github.com/DollarAkshay/Windows-Skydive/releases/latest), download **Source code (zip)** under **Assets** and extract it.
+2. Find the [`extension`](extension) folder containing `manifest.json`. Keep this folder in a permanent location.
+3. Open `chrome://extensions` in Chrome or `brave://extensions` in Brave. Enable **Developer mode**.
+4. Click **Load unpacked** and select the `extension` folder. Use only one copy of Windows Skydive per browser profile.
+5. Start the Skydive server, open a site you allow the extension to read and click the extension icon. Check that it shows **Connected**.
+
+To update a manual installation, replace the files in the same folder and click **Reload** on the extension card.
+
+</details>
 
 ## Build on Windows x64
 
