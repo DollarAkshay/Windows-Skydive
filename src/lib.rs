@@ -86,6 +86,7 @@ type Call = (Value, oneshot::Sender<Value>);
 #[derive(Clone)]
 struct Bridge {
     host: String,
+    magic_dns_hosts: Vec<String>,
     auth: String,
     tx: mpsc::Sender<Call>,
 }
@@ -116,9 +117,14 @@ async fn authorize(State(s): State<Bridge>, req: Request, next: Next) -> Respons
         .map_or(&s.host, |info| &info.0.0);
 
     // Hermes connects directly. Reject browser requests that carry an Origin header
-    // and requests addressed to anything other than our listening IP and port.
+    // and require the listening IP and port or a discovered MagicDNS name.
     if h.contains_key(header::ORIGIN)
-        || h.get(header::HOST).map(|v| v.as_bytes()) != Some(host.as_bytes())
+        || !h.get(header::HOST).is_some_and(|v| {
+            v.as_bytes() == host.as_bytes()
+                || s.magic_dns_hosts
+                    .iter()
+                    .any(|name| v.as_bytes().eq_ignore_ascii_case(name.as_bytes()))
+        })
     {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -324,7 +330,7 @@ fn daemon_socket(custom: Option<&str>, temp: PathBuf) -> PathBuf {
 
 pub mod network;
 
-pub async fn run(network: String, ready: impl FnOnce(String)) -> Result<()> {
+pub async fn run(network: String, ready: impl FnOnce(String, String)) -> Result<()> {
     let dir = std::env::current_exe()?.parent().unwrap().join("bin");
     run_with_runtime(dir, network, ready).await
 }
@@ -332,7 +338,7 @@ pub async fn run(network: String, ready: impl FnOnce(String)) -> Result<()> {
 pub async fn run_with_runtime(
     dir: PathBuf,
     network: String,
-    ready: impl FnOnce(String),
+    ready: impl FnOnce(String, String),
 ) -> Result<()> {
     serve_desktop(
         dir,
@@ -361,7 +367,7 @@ pub async fn serve_desktop(
     dir: PathBuf,
     port: u16,
     network: String,
-    ready: impl FnOnce(String),
+    ready: impl FnOnce(String, String),
     record: impl Fn(&Value, Option<&Value>, Duration, Option<dom::BrowserRead>),
     toast_settings: impl Fn() -> indicators::ToastSettings,
 ) -> Result<()> {
@@ -385,6 +391,21 @@ pub async fn serve_desktop(
         ip
     };
     let host = format!("{advertised}:{port}");
+    let magic_dns_hosts: Vec<_> = network::magic_dns_names(ip)
+        .await
+        .into_iter()
+        .map(|name| format!("{name}:{port}"))
+        .collect();
+    let endpoint_host = magic_dns_hosts.first().unwrap_or(&host);
+    let accepted_hosts = if ip.is_unspecified() {
+        format!("TCP destination IP:{port}")
+    } else {
+        std::iter::once(&host)
+            .chain(&magic_dns_hosts)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let listener = TcpListener::bind((ip, port)).await.with_context(|| {
         if network.starts_with("custom:") {
             format!("Custom address {ip}:{port} unavailable. Check the local address and port.")
@@ -439,15 +460,17 @@ pub async fn serve_desktop(
         return Err(error.context(format!("HCU daemon attachment failed. {detail}")));
     }
 
-    let auth = credentials(&config_dir()?, &host)?;
+    let auth = credentials(&config_dir()?, endpoint_host)?;
+    let endpoint = format!("http://{endpoint_host}/mcp");
     let (tx, mut rx) = mpsc::channel::<Call>(1);
     let app = router(Bridge {
-        host: host.clone(),
+        host,
+        magic_dns_hosts,
         auth,
         tx,
     });
     let mut renderer = indicators::Session::start().context("Cannot launch activity indicators")?;
-    ready(format!("http://{host}/mcp"));
+    ready(endpoint, accepted_hosts);
 
     // One loop owns both pipes. Finish each call before sending another so a click
     // or keystroke cannot overtake the observation that preceded it.

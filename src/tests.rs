@@ -36,6 +36,7 @@ fn test_app() -> (Router, mpsc::Receiver<Call>) {
     (
         router(Bridge {
             host: "100.64.0.1:8766".into(),
+            magic_dns_hosts: vec![],
             auth: "Bearer test".into(),
             tx,
         }),
@@ -50,6 +51,7 @@ async fn local_network_requires_the_exact_loopback_host() {
     let (tx, _rx) = mpsc::channel(1);
     let app = router(Bridge {
         host: format!("{ip}:8766"),
+        magic_dns_hosts: vec![],
         auth: "Bearer test".into(),
         tx,
     });
@@ -81,6 +83,49 @@ async fn wildcard_checks_the_connection_destination() {
         req.headers_mut().insert("host", host.parse().unwrap());
         assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expected);
     }
+}
+
+#[tokio::test]
+async fn magic_dns_hosts_require_the_discovered_name_port_and_credentials() {
+    let (tx, mut rx) = mpsc::channel(1);
+    let app = router(Bridge {
+        host: "100.64.0.1:8766".into(),
+        magic_dns_hosts: vec![
+            "renamed-pc:8766".into(),
+            "renamed-pc.example.ts.net:8766".into(),
+        ],
+        auth: "Bearer test".into(),
+        tx,
+    });
+    for (host, expected) in [
+        ("100.64.0.1:8766", StatusCode::OK),
+        ("renamed-pc:8766", StatusCode::OK),
+        ("RENAMED-PC:8766", StatusCode::OK),
+        ("renamed-pc.example.ts.net:8766", StatusCode::OK),
+        ("arbitrary.example.ts.net:8766", StatusCode::FORBIDDEN),
+        ("renamed-pc.example.org:8766", StatusCode::FORBIDDEN),
+        ("renamed-pc:8767", StatusCode::FORBIDDEN),
+        ("renamed-pc", StatusCode::FORBIDDEN),
+    ] {
+        let mut req = request(json!({"jsonrpc":"2.0","id":1,"method":"initialize"}));
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(Destination(
+                "100.64.0.1:8766".into(),
+            )));
+        req.headers_mut().insert("host", host.parse().unwrap());
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expected);
+    }
+    for (header, value, expected) in [
+        ("authorization", "Bearer wrong", StatusCode::UNAUTHORIZED),
+        ("origin", "https://example.org", StatusCode::FORBIDDEN),
+    ] {
+        let mut req = request(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+        req.headers_mut()
+            .insert("host", "renamed-pc:8766".parse().unwrap());
+        req.headers_mut().insert(header, value.parse().unwrap());
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expected);
+    }
+    assert!(rx.try_recv().is_err());
 }
 
 async fn body(resp: Response) -> Value {

@@ -20,6 +20,8 @@ For a bridge change, add a failing request and expected response to the in-memor
 
 ## Verification record
 
+**MagicDNS host discovery, local changes.** All 37 offline workspace Rust tests passed. Synthetic Tailscale status JSON covers the local IPv4 match, device renames, trailing dots and unavailable names. In-memory HTTP requests cover the IP, short name, full name, arbitrary names, incorrect ports, bearer authentication and Origin rejection. Live Tailscale DNS and Hermes connections remain unverified.
+
 **Browser read details, local changes after `5ea5cf7`.** All 35 offline Rust tests, five mock worker tests and both synthetic native host protocols passed. Headless Edge passed the DOM fixture and displayed a hostname and counts under the Browser filter using mock history. The extension 0.2.2 ZIP matched all ten packaged source files. Live desktop, extension and Hermes checks remain pending.
 
 **Browser activity, local changes after v0.2.2.** All 33 offline Rust tests passed, including synthetic checks for browser summaries, privacy, category search and older rows. A headless Edge check with mock history verified the teal badge and the Browser and All filters. Live WebView2 and browser activity remain unverified.
@@ -60,6 +62,7 @@ cargo test --locked --lib bounded_jpeg
 | --- | --- | --- |
 | `wildcard_checks_the_connection_destination` | A simulated TCP destination requires a matching Host. | Live wildcard listener. |
 | `resolves_saved_adapter_after_dhcp_change` | Synthetic adapters cover IP changes, unavailable IDs and legacy Tailscale selection. | Windows adapter discovery and live DHCP changes. |
+| `discovers_magic_dns_names_for_own_ipv4` in [network.rs](../src/network.rs) and `magic_dns_hosts_require_the_discovered_name_port_and_credentials` | Synthetic Tailscale status and in-memory HTTP requests cover valid names, IP compatibility and rejection of other hosts. | Live Tailscale DNS and Hermes connection. |
 | `local_network_requires_the_exact_loopback_host` | Local mode selects loopback and the in-memory router rejects a Tailscale Host. | Live local HTTP and client connection. |
 | `rejects_invalid_credentials_hosts_and_origins_before_dispatch` | Invalid headers fail before the mock channel receives work. | Live Tailscale binding and tailnet permissions. |
 | `mcp_handshake_and_restricted_tools` | HTTP initialization, notification acknowledgement and refusal of a PowerShell call. | Real Hermes negotiation and client reconnects. |

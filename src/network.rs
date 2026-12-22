@@ -137,6 +137,43 @@ pub fn address(network: &str) -> Result<Ipv4Addr> {
     resolve(network, &adapters()?)
 }
 
+pub async fn magic_dns_names(ip: Ipv4Addr) -> Vec<String> {
+    if !matches!(ip.octets(), [100, 64..=127, _, _]) {
+        return vec![];
+    }
+    let mut command = tokio::process::Command::new("tailscale.exe");
+    command
+        .args(["status", "--json"])
+        .creation_flags(super::HIDDEN)
+        .kill_on_drop(true);
+    match tokio::time::timeout(std::time::Duration::from_secs(5), command.output()).await {
+        Ok(Ok(output)) if output.status.success() => names_from_status(ip, &output.stdout),
+        _ => vec![],
+    }
+}
+
+fn names_from_status(ip: Ipv4Addr, output: &[u8]) -> Vec<String> {
+    let Ok(status) = serde_json::from_slice::<serde_json::Value>(output) else {
+        return vec![];
+    };
+    let own = &status["Self"];
+    let matches_ip = own["TailscaleIPs"].as_array().is_some_and(|ips| {
+        ips.iter()
+            .any(|v| v.as_str().and_then(|s| s.parse().ok()) == Some(ip))
+    });
+    let name = own["DNSName"]
+        .as_str()
+        .unwrap_or_default()
+        .trim_end_matches('.');
+    if !matches_ip || validate_custom(name).is_err() {
+        return vec![];
+    }
+    match name.split_once('.') {
+        Some((short, _)) if name.parse::<Ipv4Addr>().is_err() => vec![short.into(), name.into()],
+        _ => vec![],
+    }
+}
+
 fn resolve(network: &str, adapters: &[Adapter]) -> Result<Ipv4Addr> {
     adapters
         .iter()
@@ -185,4 +222,39 @@ fn resolves_saved_adapter_after_dhcp_change() {
     assert!(resolve("tailscale", &adapters).is_err());
     adapters[0].tailscale = true;
     assert_eq!(resolve("tailscale", &adapters).unwrap(), adapters[0].ip);
+}
+
+#[test]
+fn discovers_magic_dns_names_for_own_ipv4() {
+    let ip = Ipv4Addr::new(100, 64, 0, 1);
+    let status = |name: &str| {
+        serde_json::to_vec(&serde_json::json!({
+            "Self": {
+                "HostName": "old-windows-name",
+                "DNSName": name,
+                "TailscaleIPs": ["fd7a:115c:a1e0::1", "100.64.0.1"]
+            }
+        }))
+        .unwrap()
+    };
+    assert_eq!(
+        names_from_status(ip, &status("renamed-pc.example.ts.net.")),
+        ["renamed-pc", "renamed-pc.example.ts.net"]
+    );
+    assert_eq!(
+        names_from_status(ip, &status("renamed-pc.example.ts.net")),
+        ["renamed-pc", "renamed-pc.example.ts.net"]
+    );
+    assert!(
+        names_from_status(
+            Ipv4Addr::new(100, 64, 0, 2),
+            &status("renamed-pc.example.ts.net.")
+        )
+        .is_empty()
+    );
+    for name in ["", "bad host.example.ts.net.", "100.64.0.1"] {
+        assert!(names_from_status(ip, &status(name)).is_empty());
+    }
+    assert!(names_from_status(ip, b"{}").is_empty());
+    assert!(names_from_status(ip, b"invalid json").is_empty());
 }

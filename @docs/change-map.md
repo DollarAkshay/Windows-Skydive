@@ -10,7 +10,7 @@ Pick the section for the behavior you want to change. Each section names the sou
 
 | Input or change | What else depends on it | How to check |
 | --- | --- | --- |
-| Network or port | [network.rs](../src/network.rs) resolves the adapter ID for the listener, exact HTTP Host, tray URL and generated YAML | Compare the values produced from the same host. Update the mock Host in [src/tests.rs](../src/tests.rs) and [setup instructions](../README.md#prepare-the-target-pc) when changing the default. |
+| Network or port | [network.rs](../src/network.rs) resolves the listener IPv4 address and discovers MagicDNS names. `serve_desktop` builds the accepted HTTP Hosts, tray URL and generated YAML. | Compare the endpoint and YAML with the accepted hosts. Run the MagicDNS and wildcard tests in [src/tests.rs](../src/tests.rs). Update the [setup instructions](../README.md#prepare-the-target-pc) when changing the default. |
 | HTTP path | The route in `router`, URL in `credentials`, URL passed to `ready` and mock request URI | Exercise the new path with the in-memory router. Verify the generated endpoint and displayed endpoint agree. |
 | Token or settings location | Both executables reuse the same files. The README links the private YAML. Desktop preferences are separate. | Test with synthetic credentials in an isolated directory. Check first creation, reuse, rejection of malformed input and preservation of the old token during an upgrade. |
 | Host, Origin or bearer policy | Any accepted request can reach the real desktop. Browser and native HTTP clients send different headers. | Run `rejects_invalid_credentials_hosts_and_origins_before_dispatch`. Add the new rejection case and assert nothing reached the mock desktop. |

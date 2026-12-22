@@ -200,6 +200,7 @@ On **Windows x64**, [download the portable EXE](https://github.com/DollarAkshay/
 
    - **This PC only (127.0.0.1)** is the default for new installations. Use it when the agent runs on this PC. The default endpoint is `http://127.0.0.1:8766/mcp`.
    - **Wi-Fi, Ethernet or VPN** lets an agent connect from another PC. Select the adapter showing the address you want. Reopen Settings to refresh the list.
+   - **Tailscale** binds to its IPv4 address. At each server startup, Skydive runs `tailscale status --json` to discover the device's MagicDNS names. The displayed endpoint and generated Hermes YAML prefer the short name (for example, `http://agent-pc:8766/mcp`). Clients with MagicDNS can also use the fully qualified name (for example, `agent-pc.example.ts.net`). The Tailscale IPv4 URL remains valid. If name discovery fails, Skydive uses the IPv4 URL. The server accepts only these discovered hosts with the configured port, requires the bearer token and rejects requests with an Origin header. Accepted hosts appear in the startup log.
    - **Custom...** accepts a local IPv4 address or hostname. Set the port separately. To listen on all IPv4 interfaces, enter `0.0.0.0`. The displayed URL and generated configuration then use `127.0.0.1`. For remote clients, replace it with the PC's reachable IPv4 address.
 
    Settings save automatically. Press Enter or leave a text or number field to save it. Upgrades keep your saved network selection.
@@ -224,7 +225,7 @@ The portable EXE extracts about 170 MB per runtime version under `%LOCALAPPDATA%
 <details>
 <summary>Changing ports, rotating credentials and stopping a session</summary>
 
-- If the adapter address changes, restart the server and copy the new endpoint from **Settings** into your client.
+- If the adapter address or Tailscale device name changes, restart the server and copy the new endpoint from **Settings** into your client.
 - While running, **Settings → Bearer token** lets you copy the raw token or reveal it for ten seconds. For clients with custom headers use `Authorization: Bearer <token>`. Keep the token private, including clipboard history.
 - The server reuses `hermes-token.txt` beside the generated YAML. To rotate the token, stop the server, remove both files, restart and replace the client entry.
 - Use one trusted client at a time. Skydive queues requests, but other controllers can still send input. **Esc** stops Skydive. It cannot undo delivered input. Check the desktop before retrying an interrupted action.

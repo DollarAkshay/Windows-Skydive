@@ -132,7 +132,7 @@ async fn run(
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     }
-    let ready = |url| {
+    let ready = |url, hosts: String| {
         let mut server = state.lock().unwrap();
         if server.phase == "Starting" {
             server.phase = "Running";
@@ -140,7 +140,7 @@ async fn run(
             server.endpoint = Some(url);
             log.append(
                 "System",
-                &format!("Server started · Port {port}"),
+                &format!("Server started · Accepted hosts: {hosts}"),
                 "OK",
                 None,
             );

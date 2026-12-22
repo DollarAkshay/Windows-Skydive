@@ -22,7 +22,7 @@ async fn main() -> anyhow::Result<()> {
         ),
     };
     tokio::select! {
-    r=windows_skydive::run(network, |url|println!("Listening at {url}. Press Escape to stop."))=>r,
+    r=windows_skydive::run(network, |url, hosts|println!("Listening at {url}. Press Escape to stop.\nAccepted hosts: {hosts}"))=>r,
     _=tokio::signal::ctrl_c()=>Ok(())
     }
 }

@@ -5,7 +5,7 @@ description: Control Windows apps, browsers and monitors through Windows Skydive
 
 # Windows Skydive
 
-App version: `0.2.2`
+App version: `0.2.3`
 
 ## Choose the computer
 

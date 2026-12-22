@@ -1,12 +1,12 @@
 # Windows Skydive project handoff
 
-Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This snapshot covers the v0.2.2 app release and subsequent local Browser log changes. Compare the running server’s tool schemas with the release before choosing input parameters.
+Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. The v0.2.3 app includes Browser activity logs and Tailscale MagicDNS support. Compare the running server’s tool schemas with the release before choosing input parameters.
 
 ## What is where
 
 | Component | State at handoff | How to check |
 | --- | --- | --- |
-| Windows app and CLI | The CLI and portable app share version 0.2.2. [Release v0.2.2](https://github.com/DollarAkshay/Windows-Skydive/releases/tag/v0.2.2) points to `090b342`. | Compare `git diff --stat v0.2.2 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
+| Windows app and CLI | The CLI and portable app share version 0.2.3. [Release v0.2.2](https://github.com/DollarAkshay/Windows-Skydive/releases/tag/v0.2.2) points to `090b342`. | Compare `git diff --stat v0.2.2 HEAD` and `git diff --stat`. A version string alone cannot identify a local rebuild. |
 | Screenshots | Version 0.2.1 sends PNG. Version 0.2.2 sends JPEG at quality 85. Coordinates and scale metadata refer to the selected monitor. | Inspect the returned `mimeType`. Check [verification](development.md#verification-record) before distributing a rebuild. |
 | Native input | Version 0.2.1 uses `return_screenshot` and captures by default. Version 0.2.2 uses `observe` and acknowledges input by default. | Check the mouse and keyboard schemas in `tools/list`. See [input options](../README.md#choose-what-mouse-and-keyboard-return). |
 | Chromium extension | [Manifest](../extension/manifest.json) is at 0.2.2 locally. Showing hostnames and per-call row counts needs both the new extension and the updated desktop build. The published v0.2.2 EXE predates this change. The Web Store update has a separate review process. A prepared listing or ZIP does not establish approval. | Check the installed version in the target profile and the developer dashboard before claiming public availability. |
@@ -14,7 +14,7 @@ Start with [AGENTS.md](../AGENTS.md) and `git status --short --branch`. This sna
 
 ## Follow a request
 
-1. The agent runs in its MCP client. [Network selection](../src/network.rs) supplies the address for the listener, displayed URL and generated client configuration. The default is loopback on port 8766. For remote use, select the intended adapter and use the exact advertised IP and port. The client sends authenticated HTTP requests to `/mcp`.
+1. The agent runs in its MCP client. [Network selection](../src/network.rs) supplies the IPv4 listener address and discovers MagicDNS names for a matching Tailscale IP. The default is loopback on port 8766. For remote use, select the intended adapter and use the advertised URL. Tailscale also accepts its IPv4 and fully qualified MagicDNS URLs. The client sends authenticated HTTP requests to `/mcp`.
 2. [The Rust bridge](../src/lib.rs) checks Host, Origin, credentials and allowed requests. It serializes desktop calls. The CLI and tray app each start this library directly. Run only one server on the PC. The target needs an interactive Windows desktop for control.
 3. [AX](../src/lib.rs) uses the attached Microsoft HCU process. [system_info, screenshot, mouse and keyboard](../src/gui.rs) use [Windows APIs](../src/gui/windows.rs). [dom](../src/dom.rs) uses a native messaging connection from the optional extension. See the [tool table](../README.md#mcp-tools) for input types and [architecture](architecture.md) for failure and state handling.
 4. The [indicator process](../src/indicators/) draws activity on the desktop. The [tray app](../desktop/src/main.rs) records [summaries](../desktop/src/summary.rs). Closing the window hides it. Stop server or physical Esc ends control. Tray Quit exits the app.
