@@ -1,6 +1,6 @@
 # How a call reaches Windows
 
-[Agent guide](../AGENTS.md) · [Development and verification](development.md)
+[Documentation map](README.md) · [Development and verification](development.md)
 
 ```text
 Hermes -> POST /mcp -> Rust queue -> AX -> HCU over stdio

@@ -200,7 +200,7 @@ On **Windows x64**, [download the portable EXE](https://github.com/DollarAkshay/
 
    - **This PC only (127.0.0.1)** is the default for new installations. Use it when the agent runs on this PC. The default endpoint is `http://127.0.0.1:8766/mcp`.
    - **Wi-Fi, Ethernet or VPN** lets an agent connect from another PC. Select the adapter showing the address you want. Reopen Settings to refresh the list.
-   - **Tailscale** binds to its IPv4 address. At each server startup, Skydive runs `tailscale status --json` to discover the device's MagicDNS names. The displayed endpoint and generated Hermes YAML prefer the short name (for example, `http://agent-pc:8766/mcp`). Clients with MagicDNS can also use the fully qualified name (for example, `agent-pc.example.ts.net`). The Tailscale IPv4 URL remains valid. If name discovery fails, Skydive uses the IPv4 URL. The server accepts only these discovered hosts with the configured port, requires the bearer token and rejects requests with an Origin header. Accepted hosts appear in the startup log.
+   - **Tailscale** binds to its IPv4 address. At each server startup, Skydive runs `tailscale status --json` to discover the device's MagicDNS names. The displayed endpoint and generated Hermes YAML prefer the short name (for example, `http://example-pc:8766/mcp`). Clients with MagicDNS can also use the fully qualified name (for example, `example-pc.example.ts.net`). The Tailscale IPv4 URL remains valid. If name discovery fails, Skydive uses the IPv4 URL. The server accepts only these discovered hosts with the configured port, requires the bearer token and rejects requests with an Origin header. Accepted hosts appear in the startup log.
    - **Custom...** accepts a local IPv4 address or hostname. Set the port separately. To listen on all IPv4 interfaces, enter `0.0.0.0`. The displayed URL and generated configuration then use `127.0.0.1`. For remote clients, replace it with the PC's reachable IPv4 address.
 
    Settings save automatically. Press Enter or leave a text or number field to save it. Upgrades keep your saved network selection.
@@ -257,7 +257,7 @@ To update, quit the app, run `git pull --ff-only`, rebuild and replace the execu
 
 Skydive uses Rust, Tauri and Microsoft's [Hybrid Computer Use](https://github.com/microsoft/Hybrid-Computer-Use) for accessibility. The other four tools use Windows APIs directly.
 
-[Architecture](@docs/architecture.md) · [Development and verification](@docs/development.md) · [Agent guide](AGENTS.md)
+[Documentation map](@docs/README.md) · [Architecture](@docs/architecture.md) · [Development and verification](@docs/development.md) · [Agent guide](AGENTS.md)
 
 ---
 

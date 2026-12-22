@@ -1,6 +1,6 @@
 # Change map for Windows Skydive
 
-[Start here](../AGENTS.md) · [Request flow](architecture.md) · [Test commands](development.md)
+[Documentation map](README.md) · [Request flow](architecture.md) · [Test commands](development.md)
 
 Pick the section for the behavior you want to change. Each section names the source, the other code that depends on it and the check that can catch a regression.
 
@@ -61,7 +61,7 @@ When changing versions, compare both manifests, the Tauri version, the app versi
 ## Keeping the map current
 
 - Put operator steps in [README](../README.md), runtime behavior in [architecture](architecture.md), cross-file dependencies here and test evidence in [development](development.md).
-- Add a route to [AGENTS.md](../AGENTS.md) only when a recurring task needs a different starting point. Link to an existing explanation rather than copying it.
+- Add a route to the [documentation map](README.md) only when a recurring task needs a different starting point. Link to an existing explanation rather than copying it.
 - After changing docs, follow one route from the root as a new contributor. Verify that the cited function still exists, the links resolve and the stated check actually detects the failure described. Keep hypothetical features clearly marked.
 
 ## Cursor and activity indicators
